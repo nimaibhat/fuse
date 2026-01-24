@@ -24,11 +24,11 @@ import { CodeEditorPanel } from "@/components/designer/CodeEditorPanel";
 import { ExportMenu } from "@/components/designer/ExportMenu";
 import { CommandPalette } from "@/components/designer/CommandPalette";
 
-type Tab = "designer" | "projects";
+type Tab = "studio" | "projects";
 
 export default function DashboardPage() {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<Tab>("designer");
+  const [activeTab, setActiveTab] = useState<Tab>("studio");
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [showUserMenu, setShowUserMenu] = useState(false);
@@ -47,12 +47,12 @@ export default function DashboardPage() {
 
   const handleSelectProject = (id: string) => {
     setActiveProjectId(id);
-    setActiveTab("designer");
+    setActiveTab("studio");
   };
 
   const handleNewProject = (id: string) => {
     setActiveProjectId(id);
-    setActiveTab("designer");
+    setActiveTab("studio");
   };
 
   return (
@@ -63,10 +63,10 @@ export default function DashboardPage() {
 
         <div className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-1">
           <TabButton
-            active={activeTab === "designer"}
-            onClick={() => setActiveTab("designer")}
+            active={activeTab === "studio"}
+            onClick={() => setActiveTab("studio")}
           >
-            Designer
+            Studio
           </TabButton>
           <TabButton
             active={activeTab === "projects"}
@@ -77,11 +77,11 @@ export default function DashboardPage() {
         </div>
 
         <div className="ml-auto flex items-center gap-3">
-          {activeTab === "designer" && activeProjectId && (
+          {activeTab === "studio" && activeProjectId && (
             <DesignerActions projectId={activeProjectId} />
           )}
 
-          {activeTab === "designer" && activeProjectId && (
+          {activeTab === "studio" && activeProjectId && (
             <span className="text-[11px] text-muted-foreground">
               {isSaving ? "Saving..." : "Saved"}
             </span>
@@ -131,10 +131,10 @@ export default function DashboardPage() {
             activeProjectId={activeProjectId}
           />
         )}
-        {activeTab === "designer" && activeProjectId && (
+        {activeTab === "studio" && activeProjectId && (
           <DesignerView projectId={activeProjectId} onSavingChange={setIsSaving} />
         )}
-        {activeTab === "designer" && !activeProjectId && (
+        {activeTab === "studio" && !activeProjectId && (
           <div className="flex h-full items-center justify-center">
             <div className="text-center">
               <p className="text-sm text-muted-foreground">No project selected</p>

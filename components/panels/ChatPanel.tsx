@@ -73,9 +73,10 @@ export function ChatPanel() {
               Describe a circuit to get started.
             </p>
             <div className="space-y-1">
-              <ExamplePrompt text="Build a voltage divider that outputs 3.3V from 5V" />
-              <ExamplePrompt text="Create an RC low-pass filter with 1kHz cutoff" />
-              <ExamplePrompt text="Design a common-emitter amplifier" />
+              <ExamplePrompt text="Blink an LED at 1Hz using an ATmega328P" />
+              <ExamplePrompt text="Build a Sallen-Key active low-pass filter with a 1kHz cutoff" />
+              <ExamplePrompt text="Design a 5V regulated supply using a Zener diode" />
+              <ExamplePrompt text="Create a MOSFET H-bridge motor driver" />
             </div>
           </div>
         )}

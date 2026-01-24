@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect } from "react";
 import { useSchematicStore } from "@/stores/schematicStore";
 import { generateNetlist } from "@/lib/api";
+import { BomModal } from "./BomModal";
 
 interface ExportMenuProps {
   projectName: string;
@@ -12,6 +13,7 @@ export function ExportMenu({ projectName }: ExportMenuProps) {
   const [open, setOpen] = useState(false);
   const [exporting, setExporting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [bomOpen, setBomOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   // Close menu on outside click
@@ -82,6 +84,8 @@ export function ExportMenu({ projectName }: ExportMenuProps) {
     }
   };
 
+  const components = useSchematicStore((s) => s.components);
+
   return (
     <div ref={menuRef} className="relative">
       <button
@@ -90,6 +94,13 @@ export function ExportMenu({ projectName }: ExportMenuProps) {
       >
         Export
       </button>
+
+      <BomModal
+        open={bomOpen}
+        onOpenChange={setBomOpen}
+        components={components}
+        projectName={projectName}
+      />
 
       {open && (
         <div className="absolute right-0 top-full z-50 mt-1 w-52 rounded-lg border bg-popover p-1 shadow-md">
@@ -113,6 +124,13 @@ export function ExportMenu({ projectName }: ExportMenuProps) {
             loading={exporting === "netlist"}
             icon={<NetlistIcon />}
             onClick={handleExportNetlist}
+          />
+          <ExportItem
+            label="Bill of Materials"
+            description="Component list (.csv)"
+            loading={false}
+            icon={<BomIcon />}
+            onClick={() => { setBomOpen(true); setOpen(false); }}
           />
 
           {error && (
@@ -279,6 +297,16 @@ function NetlistIcon() {
       <path d="M4 1.5h4.5L11 4v8.5a1 1 0 01-1 1H4a1 1 0 01-1-1v-11a1 1 0 011-1z" />
       <path d="M8.5 1.5V4H11" />
       <path d="M5 7h1.5l1-1.5 1 3 1-1.5H11" />
+    </svg>
+  );
+}
+
+function BomIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.2">
+      <path d="M4 1.5h4.5L11 4v8.5a1 1 0 01-1 1H4a1 1 0 01-1-1v-11a1 1 0 011-1z" />
+      <path d="M8.5 1.5V4H11" />
+      <path d="M5 6.5h4M5 8.5h4M5 10.5h2.5" />
     </svg>
   );
 }

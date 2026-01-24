@@ -317,14 +317,24 @@ function useCommands({
       createComponentCommand("resistor", "Resistor", "R"),
       createComponentCommand("capacitor", "Capacitor", "C"),
       createComponentCommand("inductor", "Inductor", "L"),
-      createComponentCommand("voltage_source", "Voltage Source", "V"),
+      createComponentCommand("potentiometer", "Potentiometer", "R"),
+      createComponentCommand("voltage_source", "DC Source", "V"),
+      createComponentCommand("ac_source", "AC Source", "V"),
       createComponentCommand("current_source", "Current Source", "I"),
+      createComponentCommand("battery", "Battery", "V"),
       createComponentCommand("diode", "Diode", "D"),
+      createComponentCommand("led", "LED", "D"),
+      createComponentCommand("zener", "Zener Diode", "D"),
+      createComponentCommand("schottky", "Schottky Diode", "D"),
       createComponentCommand("npn", "NPN Transistor", "Q"),
       createComponentCommand("pnp", "PNP Transistor", "Q"),
       createComponentCommand("mosfet_n", "N-MOSFET", "M"),
       createComponentCommand("mosfet_p", "P-MOSFET", "M"),
+      createComponentCommand("opamp", "Op-Amp", "E"),
+      createComponentCommand("atmega328p", "ATmega328P", "U"),
       createComponentCommand("ground", "Ground", "GND"),
+      createComponentCommand("switch", "Switch (closed)", "R"),
+      createComponentCommand("push_button", "Switch (open)", "R"),
 
       // Simulation
       {
@@ -414,6 +424,19 @@ function useCommands({
           downloadBlob(blob, `${sanitize(projectName)}.cir`);
         },
       },
+      {
+        id: "export-bom",
+        label: "Export Bill of Materials",
+        group: "Export",
+        keywords: "export bom bill materials csv components list parts",
+        action: () => {
+          const components = useSchematicStore.getState().components;
+          if (components.length === 0) return;
+          const csv = buildBomCsv(components);
+          const blob = new Blob([csv], { type: "text/csv" });
+          downloadBlob(blob, "fuse-bom.csv");
+        },
+      },
     ],
     [createComponentCommand, onToggleWaveform, projectName]
   );
@@ -423,6 +446,30 @@ function useCommands({
 
 function sanitize(name: string): string {
   return name.replace(/[^a-zA-Z0-9_-]/g, "_") || "schematic";
+}
+
+function buildBomCsv(components: Component[]): string {
+  const groups = new Map<string, { type: string; value: string; quantity: number; references: string[] }>();
+  for (const comp of components) {
+    if (comp.type === "ground") continue;
+    const value = String(comp.properties.value ?? "");
+    const key = `${comp.type}::${value}`;
+    const existing = groups.get(key);
+    if (existing) {
+      existing.quantity += 1;
+      existing.references.push(comp.label);
+    } else {
+      groups.set(key, { type: comp.type, value, quantity: 1, references: [comp.label] });
+    }
+  }
+  const rows = Array.from(groups.values()).sort((a, b) => a.type.localeCompare(b.type) || a.value.localeCompare(b.value));
+  const header = "Item,Type,Value,Quantity,References";
+  const lines = rows.map((row, i) => {
+    const typeName = row.type.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+    const value = row.value.includes(",") ? `"${row.value}"` : row.value;
+    return `${i + 1},${typeName},${value},${row.quantity},${row.references.join(" ")}`;
+  });
+  return [header, ...lines].join("\n");
 }
 
 function downloadBlob(blob: Blob, filename: string) {
