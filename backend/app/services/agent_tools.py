@@ -13,7 +13,7 @@ AGENT_TOOLS = [
             "properties": {
                 "component_type": {
                     "type": "string",
-                    "description": "Type from component library (e.g., 'resistor', 'capacitor', 'voltage_source', 'ground', 'diode', 'npn')",
+                    "description": "Type from component library (e.g., 'resistor', 'capacitor', 'voltage_source', 'ground', 'diode', 'npn', 'atmega328p')",
                 },
                 "position": {
                     "type": "object",
@@ -171,6 +171,43 @@ AGENT_TOOLS = [
         "input_schema": {
             "type": "object",
             "properties": {},
+        },
+    },
+    {
+        "name": "generate_firmware",
+        "description": "Generate Arduino firmware code for the ATmega328P MCU in the schematic. Returns C/Arduino code that the user can review and edit.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string",
+                    "description": "What the firmware should do, e.g., 'blink LED on pin 13 every 500ms'",
+                },
+                "pins_used": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Which Arduino pins the firmware will use, e.g., ['D13', 'D2', 'A0']",
+                },
+            },
+            "required": ["description"],
+        },
+    },
+    {
+        "name": "run_firmware_simulation",
+        "description": "Compile Arduino code and run co-simulation with the circuit. Simulates both the MCU firmware and the analog circuit together, showing how GPIO outputs affect the circuit.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "description": "Arduino/C code to compile and simulate",
+                },
+                "duration_ms": {
+                    "type": "integer",
+                    "description": "How long to simulate in milliseconds (default 1000)",
+                },
+            },
+            "required": ["code"],
         },
     },
 ]

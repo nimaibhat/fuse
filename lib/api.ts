@@ -9,6 +9,10 @@ import type {
   MeasureResponse,
   ComponentDefinition,
   SchematicData,
+  CompileResponse,
+  FirmwareSimRequest,
+  FirmwareSimResponse,
+  FirmwareSimEvent,
 } from "@/types";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -169,6 +173,74 @@ export async function chatSync(
   request: ChatRequest
 ): Promise<ChatSyncResponse> {
   return post("/api/v1/chat/sync", request);
+}
+
+// --- Firmware ---
+
+export async function compileArduino(
+  code: string,
+  mcuType: string = "atmega328p"
+): Promise<CompileResponse> {
+  return post("/api/v1/compile", { code, mcu_type: mcuType });
+}
+
+export async function simulateFirmware(
+  request: FirmwareSimRequest
+): Promise<FirmwareSimResponse> {
+  return post("/api/v1/firmware/simulate", request);
+}
+
+export async function* streamFirmwareSimulation(
+  request: FirmwareSimRequest
+): AsyncGenerator<FirmwareSimEvent> {
+  const res = await fetch(`${API_URL}/api/v1/firmware/simulate/stream`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request),
+  });
+
+  if (!res.ok) {
+    const error = await res.text();
+    yield { event: "error", data: { message: `API error ${res.status}: ${error}` } };
+    return;
+  }
+
+  const reader = res.body?.getReader();
+  if (!reader) {
+    yield { event: "error", data: { message: "No response body" } };
+    return;
+  }
+
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop() || "";
+
+    for (const line of lines) {
+      if (line.startsWith("data: ")) {
+        try {
+          yield JSON.parse(line.slice(6)) as FirmwareSimEvent;
+        } catch {
+          // Skip malformed JSON
+        }
+      }
+    }
+  }
+
+  // Flush remaining buffer
+  if (buffer.startsWith("data: ")) {
+    try {
+      yield JSON.parse(buffer.slice(6)) as FirmwareSimEvent;
+    } catch {
+      // Skip malformed JSON
+    }
+  }
 }
 
 // --- Health ---

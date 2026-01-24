@@ -150,3 +150,48 @@ export interface MeasureRequest {
 export interface MeasureResponse {
   measurements: Record<string, number>;
 }
+
+// --- Firmware Co-Simulation Types ---
+
+export interface CompileRequest {
+  code: string;
+  mcu_type?: string;
+}
+
+export interface CompileResponse {
+  status: "success" | "error";
+  elf_path?: string;
+  errors?: string[];
+  warnings?: string[];
+}
+
+export interface FirmwareSimRequest {
+  schematic: SchematicData;
+  code: string;
+  mcu_type?: string;
+  duration_ms?: number;
+  timestep_us?: number;
+}
+
+export interface FirmwareSimResponse {
+  status: "completed" | "error";
+  compile_output: CompileResponse;
+  results?: CoSimResults;
+  netlist?: string;
+  error?: string;
+}
+
+export interface CoSimResults {
+  time: number[];
+  pin_states: Record<string, number[]>;
+  analog_signals: Record<string, number[]>;
+  measurements: Record<string, number>;
+}
+
+export type FirmwareSimEvent =
+  | { event: "compile_start" }
+  | { event: "compile_done"; data: CompileResponse }
+  | { event: "simulate_start" }
+  | { event: "simulate_progress"; data: { percent: number } }
+  | { event: "simulate_done"; data: CoSimResults }
+  | { event: "error"; data: { message: string } };

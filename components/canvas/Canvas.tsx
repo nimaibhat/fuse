@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useSchematicStore } from "@/stores/schematicStore";
 import { useSimulationStore } from "@/stores/simulationStore";
 import type { Component, Wire, Position, ComponentDefinition } from "@/types";
@@ -132,6 +132,8 @@ export function Canvas() {
   const simStatus = useSimulationStore((s) => s.status);
   const runSimulation = useSimulationStore((s) => s.runSimulation);
 
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [activeTool, setActiveTool] = useState<Tool>("select");
   const [wireStart, setWireStart] = useState<{
     componentId: string;
@@ -163,6 +165,23 @@ export function Canvas() {
     startMouse: Position;
     startPos: Position;
   } | null>(null);
+
+  const toggleFullscreen = useCallback(() => {
+    if (!containerRef.current) return;
+    if (document.fullscreenElement) {
+      document.exitFullscreen();
+    } else {
+      containerRef.current.requestFullscreen();
+    }
+  }, []);
+
+  useEffect(() => {
+    const handler = () => {
+      setIsFullscreen(!!document.fullscreenElement);
+    };
+    document.addEventListener("fullscreenchange", handler);
+    return () => document.removeEventListener("fullscreenchange", handler);
+  }, []);
 
   const screenToCanvas = useCallback(
     (screenX: number, screenY: number): Position => {
@@ -372,25 +391,34 @@ export function Canvas() {
     dragRef.current = null;
   };
 
-  const handleWheel = (e: React.WheelEvent) => {
-    e.preventDefault();
-    const rect = svgRef.current?.getBoundingClientRect();
-    if (!rect) return;
+  // Use native wheel listener with { passive: false } so preventDefault works
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
 
-    const delta = e.deltaY > 0 ? 0.9 : 1.1;
-    const newZoom = Math.min(3, Math.max(0.25, zoomLevel * delta));
+    const handleWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const rect = svgRef.current?.getBoundingClientRect();
+      if (!rect) return;
 
-    // Mouse position relative to SVG element
-    const mouseX = e.clientX - rect.left;
-    const mouseY = e.clientY - rect.top;
+      const delta = e.deltaY > 0 ? 0.9 : 1.1;
+      const zoom = useSchematicStore.getState().zoomLevel;
+      const offset = useSchematicStore.getState().canvasOffset;
+      const newZoom = Math.min(3, Math.max(0.25, zoom * delta));
 
-    // Adjust offset so the point under the cursor stays fixed
-    const newOffsetX = mouseX - ((mouseX - canvasOffset.x) / zoomLevel) * newZoom;
-    const newOffsetY = mouseY - ((mouseY - canvasOffset.y) / zoomLevel) * newZoom;
+      const mouseX = e.clientX - rect.left;
+      const mouseY = e.clientY - rect.top;
 
-    setCanvasOffset({ x: newOffsetX, y: newOffsetY });
-    setZoomLevel(newZoom);
-  };
+      const newOffsetX = mouseX - ((mouseX - offset.x) / zoom) * newZoom;
+      const newOffsetY = mouseY - ((mouseY - offset.y) / zoom) * newZoom;
+
+      useSchematicStore.getState().setCanvasOffset({ x: newOffsetX, y: newOffsetY });
+      useSchematicStore.getState().setZoomLevel(newZoom);
+    };
+
+    el.addEventListener("wheel", handleWheel, { passive: false });
+    return () => el.removeEventListener("wheel", handleWheel);
+  }, []);
 
   const handleDragOver = (e: React.DragEvent) => {
     if (e.dataTransfer.types.includes("application/fuse-component")) {
@@ -426,6 +454,10 @@ export function Canvas() {
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") {
+      if (isFullscreen) {
+        document.exitFullscreen();
+        return;
+      }
       if (wireStart) {
         setWireStart(null);
         setWirePreview(null);
@@ -469,12 +501,31 @@ export function Canvas() {
 
   return (
     <div
+      ref={containerRef}
       className="relative h-full w-full overflow-hidden bg-background"
+      style={{ touchAction: "none" }}
       onDragOver={handleDragOver}
       onDrop={handleDrop}
       onKeyDown={handleKeyDown}
       tabIndex={0}
     >
+      {/* Fullscreen toggle */}
+      <button
+        onClick={toggleFullscreen}
+        className="absolute right-3 top-3 z-10 rounded-lg border bg-background/90 p-1.5 text-muted-foreground hover:text-foreground hover:bg-accent shadow-sm backdrop-blur transition-colors"
+        title={isFullscreen ? "Exit fullscreen (Esc)" : "Fullscreen"}
+      >
+        {isFullscreen ? (
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-4 w-4">
+            <path d="M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4" />
+          </svg>
+        ) : (
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-4 w-4">
+            <path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4" />
+          </svg>
+        )}
+      </button>
+
       {/* Wire mode hint */}
       {wireStart && (
         <div className="absolute left-1/2 top-3 z-10 -translate-x-1/2 rounded-lg border bg-primary/10 px-3 py-1.5 text-xs text-primary backdrop-blur">
@@ -491,7 +542,6 @@ export function Canvas() {
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
         onMouseLeave={handleMouseUp}
-        onWheel={handleWheel}
       >
         {/* Grid pattern */}
         <defs>

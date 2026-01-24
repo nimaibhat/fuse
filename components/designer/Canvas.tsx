@@ -187,6 +187,18 @@ export function Canvas() {
           {/* Components */}
           {components.map((comp) => {
             const isSelected = selectedIds.includes(comp.id);
+
+            if (comp.type === "atmega328p") {
+              return (
+                <MCUComponent
+                  key={comp.id}
+                  component={comp}
+                  isSelected={isSelected}
+                  onMouseDown={(e) => handleComponentMouseDown(e, comp.id)}
+                />
+              );
+            }
+
             return (
               <g
                 key={comp.id}
@@ -245,5 +257,147 @@ export function Canvas() {
         {Math.round(zoomLevel * 100)}%
       </div>
     </div>
+  );
+}
+
+// --- MCU Component Renderer ---
+
+const MCU_LEFT_PINS = ["D0", "D1", "D2", "D3", "D4", "D5", "D6", "D7"];
+const MCU_RIGHT_PINS = ["D8", "D9", "D10", "D11", "D12", "D13", "A0", "A1", "A2", "A3", "A4", "A5"];
+const MCU_BOTTOM_PINS = ["VCC", "GND", "AREF"];
+const MCU_PWM_PINS = new Set(["D3", "D5", "D6", "D9", "D10", "D11"]);
+
+const MCU_WIDTH = 160;
+const MCU_HEADER_H = 36;
+const MCU_PIN_START_Y = 50;
+const MCU_PIN_SPACING = 18;
+const MCU_HEIGHT = MCU_PIN_START_Y + Math.max(MCU_LEFT_PINS.length, MCU_RIGHT_PINS.length) * MCU_PIN_SPACING + 14;
+
+function MCUComponent({
+  component,
+  isSelected,
+  onMouseDown,
+}: {
+  component: Component;
+  isSelected: boolean;
+  onMouseDown: (e: React.MouseEvent) => void;
+}) {
+  return (
+    <g
+      transform={`translate(${component.position.x}, ${component.position.y})`}
+      onMouseDown={onMouseDown}
+      className="cursor-move"
+    >
+      {/* Main body */}
+      <rect
+        x={0}
+        y={0}
+        width={MCU_WIDTH}
+        height={MCU_HEIGHT}
+        rx={6}
+        fill="#1e293b"
+        stroke={isSelected ? "#22c55e" : "#475569"}
+        strokeWidth={isSelected ? 2 : 1}
+      />
+
+      {/* Header bar */}
+      <rect x={0} y={0} width={MCU_WIDTH} height={MCU_HEADER_H} rx={6} fill="#334155" />
+      <rect x={0} y={MCU_HEADER_H - 6} width={MCU_WIDTH} height={6} fill="#334155" />
+      <text
+        x={MCU_WIDTH / 2}
+        y={16}
+        textAnchor="middle"
+        fill="#f1f5f9"
+        fontSize={11}
+        fontWeight={600}
+        className="select-none pointer-events-none"
+      >
+        ATmega328P
+      </text>
+      <text
+        x={MCU_WIDTH / 2}
+        y={30}
+        textAnchor="middle"
+        fill="#94a3b8"
+        fontSize={9}
+        className="select-none pointer-events-none"
+      >
+        Arduino Uno
+      </text>
+
+      {/* Left pins (D0-D7) */}
+      {MCU_LEFT_PINS.map((name, i) => (
+        <g key={name} transform={`translate(0, ${MCU_PIN_START_Y + i * MCU_PIN_SPACING})`}>
+          <line x1={-10} y1={0} x2={0} y2={0} stroke="#64748b" strokeWidth={1} />
+          <circle cx={-10} cy={0} r={3.5} fill="#e2e8f0" stroke="#475569" strokeWidth={0.5} />
+          <text
+            x={8}
+            y={3.5}
+            fill="#cbd5e1"
+            fontSize={9}
+            className="select-none pointer-events-none"
+          >
+            {name}
+            {MCU_PWM_PINS.has(name) && <tspan fill="#a78bfa" fontSize={7}> ~</tspan>}
+          </text>
+        </g>
+      ))}
+
+      {/* Right pins (D8-D13, A0-A5) */}
+      {MCU_RIGHT_PINS.map((name, i) => (
+        <g key={name} transform={`translate(${MCU_WIDTH}, ${MCU_PIN_START_Y + i * MCU_PIN_SPACING})`}>
+          <line x1={0} y1={0} x2={10} y2={0} stroke="#64748b" strokeWidth={1} />
+          <circle cx={10} cy={0} r={3.5} fill="#e2e8f0" stroke="#475569" strokeWidth={0.5} />
+          <text
+            x={-8}
+            y={3.5}
+            fill="#cbd5e1"
+            fontSize={9}
+            textAnchor="end"
+            className="select-none pointer-events-none"
+          >
+            {MCU_PWM_PINS.has(name) && <tspan fill="#a78bfa" fontSize={7}>~ </tspan>}
+            {name}
+          </text>
+        </g>
+      ))}
+
+      {/* Bottom pins (VCC, GND, AREF) */}
+      {MCU_BOTTOM_PINS.map((name, i) => {
+        const pinX = 30 + i * 50;
+        const pinFill = name === "VCC" ? "#ef4444" : name === "GND" ? "#1e1e1e" : "#e2e8f0";
+        const pinStroke = name === "GND" ? "#e2e8f0" : "#475569";
+        return (
+          <g key={name} transform={`translate(${pinX}, ${MCU_HEIGHT})`}>
+            <line x1={0} y1={0} x2={0} y2={10} stroke="#64748b" strokeWidth={1} />
+            <circle cx={0} cy={10} r={3.5} fill={pinFill} stroke={pinStroke} strokeWidth={0.5} />
+            <text
+              x={0}
+              y={22}
+              fill="#94a3b8"
+              fontSize={8}
+              textAnchor="middle"
+              className="select-none pointer-events-none"
+            >
+              {name}
+            </text>
+          </g>
+        );
+      })}
+
+      {/* Label */}
+      {component.label && (
+        <text
+          x={MCU_WIDTH / 2}
+          y={-8}
+          textAnchor="middle"
+          fill="#94a3b8"
+          fontSize={10}
+          className="select-none pointer-events-none"
+        >
+          {component.label}
+        </text>
+      )}
+    </g>
   );
 }

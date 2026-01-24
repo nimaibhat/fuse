@@ -19,6 +19,8 @@ from app.models.schemas import (
 )
 from app.services.agent_tools import AGENT_TOOLS, tool_call_to_schematic_update
 from app.services.simulation import simulate_schematic
+from app.services.compiler import compile_arduino
+from app.services.cosim_bridge import run_cosimulation
 from app.services.measurements import measure_signal
 from app.data.components import COMPONENT_LIBRARY
 
@@ -51,6 +53,24 @@ When designing a circuit:
 7. If there are issues, diagnose and fix
 8. Iterate until the design works
 
+## Microcontroller (ATmega328P / Arduino Uno)
+You can add an ATmega328P microcontroller (component type: 'atmega328p') to the schematic.
+
+Pin mapping:
+- Digital: D0-D13 (D3, D5, D6, D9, D10, D11 support PWM via analogWrite)
+- Analog inputs: A0-A5
+- Power: VCC (5V), GND, AREF
+
+When the schematic contains an MCU:
+- Use `generate_firmware` to write Arduino code for the desired behavior
+- Use `run_firmware_simulation` to co-simulate firmware + circuit together
+- Connect MCU output pins through appropriate resistors to LEDs, transistors, etc.
+- Connect sensors/buttons to MCU input pins with proper pull-up/pull-down resistors
+- Always connect VCC and GND on the MCU
+- The co-simulation will show both digital pin states and analog circuit voltages
+
+Arduino functions available: pinMode, digitalWrite, digitalRead, analogRead, analogWrite, delay, delayMicroseconds, millis, micros
+
 ## Guidelines
 - Always explain your reasoning in simple terms
 - Use realistic component values
@@ -60,6 +80,7 @@ When designing a circuit:
 - Place components with enough spacing (at least 100px apart) so the schematic is readable
 - Always include a ground component and connect it appropriately
 - Label components clearly (R1, R2, C1, V_in, etc.)
+- For MCU circuits, generate and test firmware as part of the design process
 """
 
     def _format_component_library(self) -> str:
@@ -341,6 +362,52 @@ When designing a circuit:
                 except ValueError as e:
                     result = {"success": False, "error": str(e)}
 
+        elif tool_name == "generate_firmware":
+            description = tool_args["description"]
+            pins_used = tool_args.get("pins_used", [])
+            code = self._generate_arduino_code(description, pins_used, schematic)
+            result = {"success": True, "code": code}
+
+        elif tool_name == "run_firmware_simulation":
+            code = tool_args["code"]
+            duration_ms = tool_args.get("duration_ms", 1000)
+
+            # First compile
+            compile_result = await compile_arduino(code, "atmega328p")
+            if compile_result.status == "error":
+                result = {
+                    "success": False,
+                    "error": "Compilation failed",
+                    "compile_errors": compile_result.errors,
+                }
+            else:
+                # Run co-simulation
+                try:
+                    cosim_results = await run_cosimulation(
+                        elf_path=compile_result.elf_path,
+                        schematic=schematic,
+                        duration_ms=duration_ms,
+                    )
+                    # Build a SimulateResponse so it shows in waveforms
+                    sim_response = SimulateResponse(
+                        status="completed",
+                        results=SimulationResults(
+                            time=cosim_results.time,
+                            signals={**cosim_results.pin_states, **cosim_results.analog_signals},
+                        ),
+                        measurements=cosim_results.measurements,
+                    )
+                    result = {
+                        "success": True,
+                        "signals": list(sim_response.results.signals.keys()),
+                        "measurements": cosim_results.measurements,
+                        "duration_ms": duration_ms,
+                        "num_points": len(cosim_results.time),
+                    }
+                except Exception as e:
+                    result = {"success": False, "error": str(e)}
+                    sim_response = None
+
         elif tool_name == "clear_schematic":
             schematic.components = []
             schematic.wires = []
@@ -358,3 +425,56 @@ When designing a circuit:
             if comp.id == identifier or comp.label == identifier:
                 return comp
         return None
+
+    def _generate_arduino_code(
+        self, description: str, pins_used: list, schematic: SchematicData
+    ) -> str:
+        """Generate Arduino code using Claude based on the description and circuit context.
+
+        Uses a separate non-streaming call to generate the firmware code.
+        """
+        # Build context about what's connected to the MCU
+        mcu_connections = []
+        mcu = next(
+            (c for c in schematic.components if c.type == "atmega328p"), None
+        )
+        if mcu:
+            mcu_label = mcu.label or mcu.id
+            for wire in schematic.wires:
+                if wire.fromComponent == mcu_label:
+                    mcu_connections.append(
+                        f"Pin {wire.fromPin} -> {wire.toComponent}.{wire.toPin}"
+                    )
+                elif wire.toComponent == mcu_label:
+                    mcu_connections.append(
+                        f"Pin {wire.toPin} <- {wire.fromComponent}.{wire.fromPin}"
+                    )
+
+        connections_str = "\n".join(mcu_connections) if mcu_connections else "No connections yet"
+        pins_str = ", ".join(pins_used) if pins_used else "not specified"
+
+        response = self.client.messages.create(
+            model=self.model,
+            max_tokens=2048,
+            messages=[{
+                "role": "user",
+                "content": f"""Generate Arduino code for an ATmega328P (Arduino Uno).
+
+Description: {description}
+Pins to use: {pins_str}
+
+MCU connections in the circuit:
+{connections_str}
+
+Requirements:
+- Write complete Arduino code with setup() and loop()
+- Use only: pinMode, digitalWrite, digitalRead, analogRead, analogWrite, delay, delayMicroseconds, millis, micros
+- Use standard Arduino pin numbers (0-13 for digital, A0-A5 for analog)
+- Add brief comments explaining the logic
+- Do NOT include any explanation outside the code
+
+Return ONLY the code, no markdown fences or explanations.""",
+            }],
+        )
+
+        return response.content[0].text.strip()

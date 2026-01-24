@@ -143,3 +143,48 @@ class MeasureRequest(BaseModel):
 
 class MeasureResponse(BaseModel):
     measurements: Dict[str, float]
+
+
+# --- Firmware Co-Simulation Models ---
+
+
+class CompileRequest(BaseModel):
+    code: str
+    mcu_type: str = "atmega328p"
+
+
+class CompileResponse(BaseModel):
+    status: Literal["success", "error"]
+    elf_path: Optional[str] = None
+    errors: Optional[List[str]] = None
+    warnings: Optional[List[str]] = None
+
+
+class FirmwareSimRequest(BaseModel):
+    schematic: SchematicData
+    code: str
+    mcu_type: str = "atmega328p"
+    duration_ms: int = 1000
+    timestep_us: int = 1
+
+
+class PinState(BaseModel):
+    pin: int
+    mode: Literal["input", "output", "input_pullup", "pwm"]
+    value: float
+    timestamp_us: int
+
+
+class CoSimResults(BaseModel):
+    time: List[float]
+    pin_states: Dict[str, List[float]]
+    analog_signals: Dict[str, List[float]]
+    measurements: Dict[str, float]
+
+
+class FirmwareSimResponse(BaseModel):
+    status: Literal["completed", "error"]
+    compile_output: CompileResponse
+    results: Optional[CoSimResults] = None
+    netlist: Optional[str] = None
+    error: Optional[str] = None

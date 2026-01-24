@@ -11,6 +11,7 @@ const CATEGORY_COLORS: Record<string, { text: string; bg: string; border: string
   sources: { text: "text-red-400", bg: "bg-red-500/10", border: "border-red-500/20" },
   passive: { text: "text-purple-400", bg: "bg-purple-500/10", border: "border-purple-500/20" },
   semiconductors: { text: "text-blue-400", bg: "bg-blue-500/10", border: "border-blue-500/20" },
+  microcontrollers: { text: "text-green-400", bg: "bg-green-500/10", border: "border-green-500/20" },
   connections: { text: "text-gray-400", bg: "bg-gray-500/10", border: "border-gray-500/20" },
 };
 
@@ -48,6 +49,9 @@ const COMPONENT_LIBRARY: Record<string, ComponentDef[]> = {
     { type: "mosfet_p", name: "P-MOSFET", prefix: "M", category: "semiconductors", pins: 3 },
     { type: "opamp", name: "Op-Amp", prefix: "E", category: "semiconductors", pins: 3 },
   ],
+  microcontrollers: [
+    { type: "atmega328p", name: "ATmega328P", prefix: "U", category: "microcontrollers", pins: 23 },
+  ],
   connections: [
     { type: "ground", name: "Ground", prefix: "GND", category: "connections", pins: 1 },
     { type: "switch", name: "Switch (closed)", prefix: "R", category: "connections", pins: 2 },
@@ -59,6 +63,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   sources: "Sources",
   passive: "Passive",
   semiconductors: "Semiconductors",
+  microcontrollers: "Microcontrollers",
   connections: "Connections",
 };
 
@@ -234,6 +239,13 @@ function CategoryIcon({ category, className }: { category: string; className: st
           <path d="M10 3v10" />
         </svg>
       );
+    case "microcontrollers":
+      return (
+        <svg className={cn} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+          <rect x="4" y="3" width="8" height="10" rx="1" />
+          <path d="M2 5h2M2 8h2M2 11h2M12 5h2M12 8h2M12 11h2" />
+        </svg>
+      );
     case "connections":
       return (
         <svg className={cn} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
@@ -382,6 +394,16 @@ function ComponentIcon({ type, className }: { type: string; className: string })
         <svg className={cn} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3">
           <path d="M3 2v12l10-6L3 2z" />
           <path d="M4 5h2M4 11h2M4.5 10.5v1" />
+        </svg>
+      );
+
+    // Microcontrollers
+    case "atmega328p":
+      return (
+        <svg className={cn} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3">
+          <rect x="4" y="2" width="8" height="12" rx="1" />
+          <path d="M2 4h2M2 7h2M2 10h2M2 13h2M12 4h2M12 7h2M12 10h2M12 13h2" />
+          <circle cx="8" cy="5" r="1" />
         </svg>
       );
 
