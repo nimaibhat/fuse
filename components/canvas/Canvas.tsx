@@ -678,15 +678,15 @@ export function Canvas() {
       )}
 
       {/* Bottom toolbar */}
-      <div className="absolute bottom-4 left-1/2 z-10 -translate-x-1/2">
-        <div className="flex items-center gap-1 rounded-xl border bg-background/95 px-2 py-1.5 shadow-lg backdrop-blur">
+      <div className="absolute bottom-5 left-1/2 z-10 -translate-x-1/2">
+        <div className="flex items-center gap-1.5 rounded-xl border bg-background/95 px-3 py-2 shadow-lg backdrop-blur">
           {/* Tools */}
           <ToolIconButton
             active={activeTool === "select"}
             onClick={() => { setActiveTool("select"); setWireStart(null); setWirePreview(null); }}
             title="Select (V)"
           >
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-3.5 w-3.5">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-4 w-4">
               <path d="M3 2l2 12 3-4 5-1L3 2z" />
             </svg>
           </ToolIconButton>
@@ -695,7 +695,7 @@ export function Canvas() {
             onClick={() => { setActiveTool("box_select"); setWireStart(null); setWirePreview(null); }}
             title="Box Select (B)"
           >
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-3.5 w-3.5">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-4 w-4">
               <path d="M3 3h3M10 3h3M13 3v3M13 10v3M13 13h-3M6 13H3M3 13v-3M3 6V3" strokeLinecap="round" />
             </svg>
           </ToolIconButton>
@@ -704,12 +704,12 @@ export function Canvas() {
             onClick={() => setActiveTool("text")}
             title="Text (T)"
           >
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-3.5 w-3.5">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-4 w-4">
               <path d="M3 4h10M8 4v9M5.5 4v1M10.5 4v1" />
             </svg>
           </ToolIconButton>
 
-          <div className="mx-1.5 h-5 w-px bg-border" />
+          <div className="mx-2 h-6 w-px bg-border" />
 
           {/* Zoom */}
           <ToolIconButton
@@ -717,12 +717,12 @@ export function Canvas() {
             onClick={() => setZoomLevel(Math.max(0.25, zoomLevel - 0.25))}
             title="Zoom out"
           >
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-3.5 w-3.5">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-4 w-4">
               <circle cx="7" cy="7" r="4.5" />
               <path d="M5 7h4M10.5 10.5L14 14" />
             </svg>
           </ToolIconButton>
-          <span className="min-w-[36px] text-center text-[11px] text-muted-foreground tabular-nums">
+          <span className="min-w-[40px] text-center text-xs text-muted-foreground tabular-nums">
             {Math.round(zoomLevel * 100)}%
           </span>
           <ToolIconButton
@@ -730,30 +730,30 @@ export function Canvas() {
             onClick={() => setZoomLevel(Math.min(4, zoomLevel + 0.25))}
             title="Zoom in"
           >
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-3.5 w-3.5">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-4 w-4">
               <circle cx="7" cy="7" r="4.5" />
               <path d="M5 7h4M7 5v4M10.5 10.5L14 14" />
             </svg>
           </ToolIconButton>
 
-          <div className="mx-1.5 h-5 w-px bg-border" />
+          <div className="mx-2 h-6 w-px bg-border" />
 
           {/* Simulate */}
           <button
             onClick={handleSimulate}
             disabled={simStatus === "running" || components.length === 0}
-            className="rounded-lg px-2.5 py-1.5 text-xs font-medium bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            className="rounded-lg px-3 py-2 text-sm font-medium bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             title="Run simulation"
           >
             {simStatus === "running" ? "Running..." : "Simulate"}
           </button>
 
-          <div className="mx-1.5 h-5 w-px bg-border" />
+          <div className="mx-2 h-6 w-px bg-border" />
 
           {/* Command palette hint */}
-          <div className="flex items-center gap-1 px-1 text-[11px] text-muted-foreground">
-            <kbd className="rounded border bg-muted px-1 py-0.5 text-[10px] font-mono">{navigator?.platform?.includes("Mac") ? "\u2318" : "Ctrl"}</kbd>
-            <kbd className="rounded border bg-muted px-1 py-0.5 text-[10px] font-mono">K</kbd>
+          <div className="flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
+            <kbd className="rounded border bg-muted px-1.5 py-0.5 text-[11px] font-mono">{navigator?.platform?.includes("Mac") ? "\u2318" : "Ctrl"}</kbd>
+            <kbd className="rounded border bg-muted px-1.5 py-0.5 text-[11px] font-mono">K</kbd>
           </div>
         </div>
       </div>
@@ -776,7 +776,7 @@ function ToolIconButton({
     <button
       onClick={onClick}
       title={title}
-      className={`flex h-7 w-7 items-center justify-center rounded-lg transition-colors ${
+      className={`flex h-9 w-9 items-center justify-center rounded-lg transition-colors ${
         active
           ? "bg-accent text-foreground"
           : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
@@ -1343,26 +1343,30 @@ function ComponentSymbol({ type, isSelected }: { type: string; isSelected: boole
             className={strokeClass}
             fill="none"
             strokeWidth={sw}
+            strokeLinejoin="round"
           />
           {type === "potentiometer" && (
-            <path d="M0,10 L0,2 L-3,5 M0,2 L3,5" className={strokeClass} fill="none" strokeWidth={sw} />
+            <g>
+              <line x1={0} y1={15} x2={0} y2={4} className={strokeClass} strokeWidth={sw} />
+              <polygon points="0,4 -3,8 3,8" className={textFill} />
+            </g>
           )}
         </g>
       );
     case "capacitor":
       return (
         <g>
-          <line x1={-30} y1={0} x2={-4} y2={0} className={strokeClass} strokeWidth={sw} />
-          <line x1={-4} y1={-12} x2={-4} y2={12} className={strokeClass} strokeWidth={sw + 0.5} />
-          <line x1={4} y1={-12} x2={4} y2={12} className={strokeClass} strokeWidth={sw + 0.5} />
-          <line x1={4} y1={0} x2={30} y2={0} className={strokeClass} strokeWidth={sw} />
+          <line x1={-30} y1={0} x2={-3} y2={0} className={strokeClass} strokeWidth={sw} />
+          <line x1={-3} y1={-12} x2={-3} y2={12} className={strokeClass} strokeWidth={sw + 0.5} strokeLinecap="round" />
+          <line x1={3} y1={-12} x2={3} y2={12} className={strokeClass} strokeWidth={sw + 0.5} strokeLinecap="round" />
+          <line x1={3} y1={0} x2={30} y2={0} className={strokeClass} strokeWidth={sw} />
         </g>
       );
     case "inductor":
       return (
         <g>
           <path
-            d="M-30,0 L-20,0 C-20,-10 -12,-10 -12,0 C-12,-10 -4,-10 -4,0 C-4,-10 4,-10 4,0 C4,-10 12,-10 12,0 C12,-10 20,-10 20,0 L30,0"
+            d="M-30,0 L-20,0 A5,5 0 0,1 -10,0 A5,5 0 0,1 0,0 A5,5 0 0,1 10,0 A5,5 0 0,1 20,0 L30,0"
             className={strokeClass}
             fill="none"
             strokeWidth={sw}
@@ -1376,8 +1380,9 @@ function ComponentSymbol({ type, isSelected }: { type: string; isSelected: boole
           <circle cx={0} cy={0} r={18} className={`${strokeClass} ${fillClass}`} strokeWidth={sw} />
           <line x1={0} y1={-25} x2={0} y2={-18} className={strokeClass} strokeWidth={sw} />
           <line x1={0} y1={18} x2={0} y2={25} className={strokeClass} strokeWidth={sw} />
-          <text y={-4} textAnchor="middle" className={`${textFill} text-[10px] select-none pointer-events-none`}>+</text>
-          <text y={10} textAnchor="middle" className={`${textFill} text-[10px] select-none pointer-events-none`}>-</text>
+          <line x1={-5} y1={-6} x2={5} y2={-6} className={strokeClass} strokeWidth={sw} strokeLinecap="round" />
+          <line x1={0} y1={-11} x2={0} y2={-1} className={strokeClass} strokeWidth={sw} strokeLinecap="round" />
+          <line x1={-5} y1={8} x2={5} y2={8} className={strokeClass} strokeWidth={sw} strokeLinecap="round" />
         </g>
       );
     case "ac_source":
@@ -1386,7 +1391,7 @@ function ComponentSymbol({ type, isSelected }: { type: string; isSelected: boole
           <circle cx={0} cy={0} r={18} className={`${strokeClass} ${fillClass}`} strokeWidth={sw} />
           <line x1={0} y1={-25} x2={0} y2={-18} className={strokeClass} strokeWidth={sw} />
           <line x1={0} y1={18} x2={0} y2={25} className={strokeClass} strokeWidth={sw} />
-          <path d="M-8,0 C-6,-6 -2,-6 0,0 C2,6 6,6 8,0" className={strokeClass} fill="none" strokeWidth={sw} />
+          <path d="M-8,0 C-5,-8 -2,-8 0,0 C2,8 5,8 8,0" className={strokeClass} fill="none" strokeWidth={sw} strokeLinecap="round" />
         </g>
       );
     case "current_source":
@@ -1396,107 +1401,140 @@ function ComponentSymbol({ type, isSelected }: { type: string; isSelected: boole
           <line x1={0} y1={-25} x2={0} y2={-18} className={strokeClass} strokeWidth={sw} />
           <line x1={0} y1={18} x2={0} y2={25} className={strokeClass} strokeWidth={sw} />
           <line x1={0} y1={10} x2={0} y2={-10} className={strokeClass} strokeWidth={sw} />
-          <polygon points="0,-10 -4,-3 4,-3" className={textFill} />
+          <polygon points="0,-10 -3.5,-4 3.5,-4" className={textFill} stroke="none" />
         </g>
       );
     case "diode":
       return (
         <g>
-          <line x1={-30} y1={0} x2={-8} y2={0} className={strokeClass} strokeWidth={sw} />
-          <polygon points="-8,-10 -8,10 8,0" className={`${strokeClass} ${fillClass}`} strokeWidth={sw} />
-          <line x1={8} y1={-10} x2={8} y2={10} className={strokeClass} strokeWidth={sw} />
-          <line x1={8} y1={0} x2={30} y2={0} className={strokeClass} strokeWidth={sw} />
+          <line x1={-30} y1={0} x2={-7} y2={0} className={strokeClass} strokeWidth={sw} />
+          <polygon points="-7,-10 -7,10 9,0" className={`${strokeClass} ${fillClass}`} strokeWidth={sw} strokeLinejoin="round" />
+          <line x1={9} y1={-10} x2={9} y2={10} className={strokeClass} strokeWidth={sw + 0.3} strokeLinecap="round" />
+          <line x1={9} y1={0} x2={30} y2={0} className={strokeClass} strokeWidth={sw} />
         </g>
       );
     case "led":
       return (
         <g>
-          <line x1={-30} y1={0} x2={-8} y2={0} className={strokeClass} strokeWidth={sw} />
-          <polygon points="-8,-10 -8,10 8,0" className={`${strokeClass} ${fillClass}`} strokeWidth={sw} />
-          <line x1={8} y1={-10} x2={8} y2={10} className={strokeClass} strokeWidth={sw} />
-          <line x1={8} y1={0} x2={30} y2={0} className={strokeClass} strokeWidth={sw} />
-          <path d="M4,-14 L10,-18 M8,-14 L10,-18 L6,-16" className={strokeClass} fill="none" strokeWidth={1} />
-          <path d="M8,-10 L14,-14 M12,-10 L14,-14 L10,-12" className={strokeClass} fill="none" strokeWidth={1} />
+          <line x1={-30} y1={0} x2={-7} y2={0} className={strokeClass} strokeWidth={sw} />
+          <polygon points="-7,-10 -7,10 9,0" className={`${strokeClass} ${fillClass}`} strokeWidth={sw} strokeLinejoin="round" />
+          <line x1={9} y1={-10} x2={9} y2={10} className={strokeClass} strokeWidth={sw + 0.3} strokeLinecap="round" />
+          <line x1={9} y1={0} x2={30} y2={0} className={strokeClass} strokeWidth={sw} />
+          {/* Emission arrows */}
+          <line x1={4} y1={-14} x2={10} y2={-20} className={strokeClass} strokeWidth={1.2} strokeLinecap="round" />
+          <polygon points="10,-20 6,-17 8.5,-15" className={textFill} stroke="none" />
+          <line x1={9} y1={-14} x2={15} y2={-20} className={strokeClass} strokeWidth={1.2} strokeLinecap="round" />
+          <polygon points="15,-20 11,-17 13.5,-15" className={textFill} stroke="none" />
         </g>
       );
     case "zener":
       return (
         <g>
-          <line x1={-30} y1={0} x2={-8} y2={0} className={strokeClass} strokeWidth={sw} />
-          <polygon points="-8,-10 -8,10 8,0" className={`${strokeClass} ${fillClass}`} strokeWidth={sw} />
-          <path d="M5,-10 L8,-10 L8,10 L11,10" className={strokeClass} fill="none" strokeWidth={sw} />
-          <line x1={8} y1={0} x2={30} y2={0} className={strokeClass} strokeWidth={sw} />
+          <line x1={-30} y1={0} x2={-7} y2={0} className={strokeClass} strokeWidth={sw} />
+          <polygon points="-7,-10 -7,10 9,0" className={`${strokeClass} ${fillClass}`} strokeWidth={sw} strokeLinejoin="round" />
+          <path d="M5,-10 L9,-10 L9,10 L13,10" className={strokeClass} fill="none" strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" />
+          <line x1={9} y1={0} x2={30} y2={0} className={strokeClass} strokeWidth={sw} />
         </g>
       );
     case "schottky":
       return (
         <g>
-          <line x1={-30} y1={0} x2={-8} y2={0} className={strokeClass} strokeWidth={sw} />
-          <polygon points="-8,-10 -8,10 8,0" className={`${strokeClass} ${fillClass}`} strokeWidth={sw} />
-          <path d="M5,-10 L8,-10 L8,10 L11,10 M5,-10 L5,-7 M11,10 L11,7" className={strokeClass} fill="none" strokeWidth={sw} />
-          <line x1={8} y1={0} x2={30} y2={0} className={strokeClass} strokeWidth={sw} />
+          <line x1={-30} y1={0} x2={-7} y2={0} className={strokeClass} strokeWidth={sw} />
+          <polygon points="-7,-10 -7,10 9,0" className={`${strokeClass} ${fillClass}`} strokeWidth={sw} strokeLinejoin="round" />
+          <path d="M5.5,-10 L5.5,-7 M5.5,-10 L9,-10 L9,10 L12.5,10 M12.5,10 L12.5,7" className={strokeClass} fill="none" strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" />
+          <line x1={9} y1={0} x2={30} y2={0} className={strokeClass} strokeWidth={sw} />
         </g>
       );
     case "npn":
       return (
         <g>
-          <line x1={-30} y1={0} x2={-5} y2={0} className={strokeClass} strokeWidth={sw} />
-          <line x1={-5} y1={-15} x2={-5} y2={15} className={strokeClass} strokeWidth={sw + 0.5} />
-          <line x1={-5} y1={-7} x2={15} y2={-25} className={strokeClass} strokeWidth={sw} />
-          <line x1={-5} y1={7} x2={15} y2={25} className={strokeClass} strokeWidth={sw} />
-          <polygon points="15,25 8,18 13,14" className={textFill} />
+          {/* Base lead */}
+          <line x1={-30} y1={0} x2={0} y2={0} className={strokeClass} strokeWidth={sw} />
+          {/* Base bar */}
+          <line x1={0} y1={-12} x2={0} y2={12} className={strokeClass} strokeWidth={sw + 1} strokeLinecap="round" />
+          {/* Collector */}
+          <line x1={0} y1={-7} x2={15} y2={-25} className={strokeClass} strokeWidth={sw} />
+          {/* Emitter */}
+          <line x1={0} y1={7} x2={15} y2={25} className={strokeClass} strokeWidth={sw} />
+          {/* Arrow on emitter pointing away from base */}
+          <polygon points="15,25 9,20 12,16" className={textFill} stroke="none" />
         </g>
       );
     case "pnp":
       return (
         <g>
-          <line x1={-30} y1={0} x2={-5} y2={0} className={strokeClass} strokeWidth={sw} />
-          <line x1={-5} y1={-15} x2={-5} y2={15} className={strokeClass} strokeWidth={sw + 0.5} />
-          <line x1={-5} y1={7} x2={15} y2={25} className={strokeClass} strokeWidth={sw} />
-          <line x1={-5} y1={-7} x2={15} y2={-25} className={strokeClass} strokeWidth={sw} />
-          <polygon points="-5,-7 2,-1 -1,-10" className={textFill} />
+          {/* Base lead */}
+          <line x1={-30} y1={0} x2={0} y2={0} className={strokeClass} strokeWidth={sw} />
+          {/* Base bar */}
+          <line x1={0} y1={-12} x2={0} y2={12} className={strokeClass} strokeWidth={sw + 1} strokeLinecap="round" />
+          {/* Emitter */}
+          <line x1={0} y1={-7} x2={15} y2={-25} className={strokeClass} strokeWidth={sw} />
+          {/* Collector */}
+          <line x1={0} y1={7} x2={15} y2={25} className={strokeClass} strokeWidth={sw} />
+          {/* Arrow on emitter pointing toward base */}
+          <polygon points="0,-7 6,-12 3,-5" className={textFill} stroke="none" />
         </g>
       );
     case "mosfet_n":
       return (
         <g>
-          <line x1={-30} y1={0} x2={-8} y2={0} className={strokeClass} strokeWidth={sw} />
-          <line x1={-8} y1={-18} x2={-8} y2={18} className={strokeClass} strokeWidth={sw + 0.5} />
-          <line x1={-4} y1={-15} x2={-4} y2={-6} className={strokeClass} strokeWidth={sw} />
-          <line x1={-4} y1={-2} x2={-4} y2={7} className={strokeClass} strokeWidth={sw} />
-          <line x1={-4} y1={11} x2={-4} y2={18} className={strokeClass} strokeWidth={sw} />
-          <line x1={-4} y1={-10} x2={15} y2={-10} className={strokeClass} strokeWidth={sw} />
-          <line x1={15} y1={-10} x2={15} y2={-25} className={strokeClass} strokeWidth={sw} />
-          <line x1={-4} y1={14} x2={15} y2={14} className={strokeClass} strokeWidth={sw} />
-          <line x1={15} y1={14} x2={15} y2={25} className={strokeClass} strokeWidth={sw} />
-          <polygon points="-4,2 2,-1 2,5" className={textFill} />
+          {/* Gate lead */}
+          <line x1={-30} y1={0} x2={-10} y2={0} className={strokeClass} strokeWidth={sw} />
+          {/* Gate plate */}
+          <line x1={-10} y1={-16} x2={-10} y2={16} className={strokeClass} strokeWidth={sw + 0.5} strokeLinecap="round" />
+          {/* Channel segments */}
+          <line x1={-6} y1={-16} x2={-6} y2={-7} className={strokeClass} strokeWidth={sw + 0.5} strokeLinecap="round" />
+          <line x1={-6} y1={-3} x2={-6} y2={3} className={strokeClass} strokeWidth={sw + 0.5} strokeLinecap="round" />
+          <line x1={-6} y1={7} x2={-6} y2={16} className={strokeClass} strokeWidth={sw + 0.5} strokeLinecap="round" />
+          {/* Drain */}
+          <line x1={-6} y1={-12} x2={15} y2={-12} className={strokeClass} strokeWidth={sw} />
+          <line x1={15} y1={-12} x2={15} y2={-25} className={strokeClass} strokeWidth={sw} />
+          {/* Source */}
+          <line x1={-6} y1={12} x2={15} y2={12} className={strokeClass} strokeWidth={sw} />
+          <line x1={15} y1={12} x2={15} y2={25} className={strokeClass} strokeWidth={sw} />
+          {/* Body connection */}
+          <line x1={-6} y1={0} x2={15} y2={0} className={strokeClass} strokeWidth={sw} />
+          <line x1={15} y1={-12} x2={15} y2={12} className={strokeClass} strokeWidth={sw} />
+          {/* Arrow pointing into channel (N-type) */}
+          <polygon points="-6,0 -1,-2.5 -1,2.5" className={textFill} stroke="none" />
         </g>
       );
     case "mosfet_p":
       return (
         <g>
-          <line x1={-30} y1={0} x2={-8} y2={0} className={strokeClass} strokeWidth={sw} />
-          <line x1={-8} y1={-18} x2={-8} y2={18} className={strokeClass} strokeWidth={sw + 0.5} />
-          <line x1={-4} y1={-15} x2={-4} y2={-6} className={strokeClass} strokeWidth={sw} />
-          <line x1={-4} y1={-2} x2={-4} y2={7} className={strokeClass} strokeWidth={sw} />
-          <line x1={-4} y1={11} x2={-4} y2={18} className={strokeClass} strokeWidth={sw} />
-          <line x1={-4} y1={-10} x2={15} y2={-10} className={strokeClass} strokeWidth={sw} />
-          <line x1={15} y1={-10} x2={15} y2={-25} className={strokeClass} strokeWidth={sw} />
-          <line x1={-4} y1={14} x2={15} y2={14} className={strokeClass} strokeWidth={sw} />
-          <line x1={15} y1={14} x2={15} y2={25} className={strokeClass} strokeWidth={sw} />
-          <polygon points="2,2 -4,-1 -4,5" className={textFill} />
-          <circle cx={-6} cy={2} r={1.5} className={`${strokeClass} fill-none`} strokeWidth={1} />
+          {/* Gate lead */}
+          <line x1={-30} y1={0} x2={-10} y2={0} className={strokeClass} strokeWidth={sw} />
+          {/* Gate plate */}
+          <line x1={-10} y1={-16} x2={-10} y2={16} className={strokeClass} strokeWidth={sw + 0.5} strokeLinecap="round" />
+          {/* Channel segments */}
+          <line x1={-6} y1={-16} x2={-6} y2={-7} className={strokeClass} strokeWidth={sw + 0.5} strokeLinecap="round" />
+          <line x1={-6} y1={-3} x2={-6} y2={3} className={strokeClass} strokeWidth={sw + 0.5} strokeLinecap="round" />
+          <line x1={-6} y1={7} x2={-6} y2={16} className={strokeClass} strokeWidth={sw + 0.5} strokeLinecap="round" />
+          {/* Drain */}
+          <line x1={-6} y1={-12} x2={15} y2={-12} className={strokeClass} strokeWidth={sw} />
+          <line x1={15} y1={-12} x2={15} y2={-25} className={strokeClass} strokeWidth={sw} />
+          {/* Source */}
+          <line x1={-6} y1={12} x2={15} y2={12} className={strokeClass} strokeWidth={sw} />
+          <line x1={15} y1={12} x2={15} y2={25} className={strokeClass} strokeWidth={sw} />
+          {/* Body connection */}
+          <line x1={-6} y1={0} x2={15} y2={0} className={strokeClass} strokeWidth={sw} />
+          <line x1={15} y1={-12} x2={15} y2={12} className={strokeClass} strokeWidth={sw} />
+          {/* Arrow pointing out of channel (P-type) */}
+          <polygon points="-1,0 -6,-2.5 -6,2.5" className={textFill} stroke="none" />
         </g>
       );
     case "opamp":
       return (
         <g>
-          <polygon points="-25,-22 -25,22 25,0" className={`${strokeClass} ${fillClass}`} strokeWidth={sw} />
+          <polygon points="-25,-25 -25,25 25,0" className={`${strokeClass} ${fillClass}`} strokeWidth={sw} strokeLinejoin="round" />
           <line x1={-30} y1={-15} x2={-25} y2={-15} className={strokeClass} strokeWidth={sw} />
           <line x1={-30} y1={15} x2={-25} y2={15} className={strokeClass} strokeWidth={sw} />
           <line x1={25} y1={0} x2={30} y2={0} className={strokeClass} strokeWidth={sw} />
-          <text x={-18} y={-12} className={`${textFill} text-[9px] select-none pointer-events-none`}>+</text>
-          <text x={-18} y={19} className={`${textFill} text-[9px] select-none pointer-events-none`}>-</text>
+          {/* + input marker */}
+          <line x1={-21} y1={-15} x2={-15} y2={-15} className={strokeClass} strokeWidth={sw} strokeLinecap="round" />
+          <line x1={-18} y1={-18} x2={-18} y2={-12} className={strokeClass} strokeWidth={sw} strokeLinecap="round" />
+          {/* - input marker */}
+          <line x1={-21} y1={15} x2={-15} y2={15} className={strokeClass} strokeWidth={sw} strokeLinecap="round" />
         </g>
       );
     case "switch":
@@ -1523,9 +1561,9 @@ function ComponentSymbol({ type, isSelected }: { type: string; isSelected: boole
       return (
         <g>
           <line x1={0} y1={-20} x2={0} y2={0} className={strokeClass} strokeWidth={sw} />
-          <line x1={-14} y1={0} x2={14} y2={0} className={strokeClass} strokeWidth={sw} />
-          <line x1={-9} y1={5} x2={9} y2={5} className={strokeClass} strokeWidth={sw} />
-          <line x1={-4} y1={10} x2={4} y2={10} className={strokeClass} strokeWidth={sw} />
+          <line x1={-14} y1={0} x2={14} y2={0} className={strokeClass} strokeWidth={sw + 0.3} strokeLinecap="round" />
+          <line x1={-9} y1={5} x2={9} y2={5} className={strokeClass} strokeWidth={sw + 0.3} strokeLinecap="round" />
+          <line x1={-4} y1={10} x2={4} y2={10} className={strokeClass} strokeWidth={sw + 0.3} strokeLinecap="round" />
         </g>
       );
     default:

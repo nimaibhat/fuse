@@ -14,7 +14,7 @@ import { useSimulationStore } from "@/stores/simulationStore";
 import { useFirmwareStore } from "@/stores/firmwareStore";
 import { useChatStore } from "@/stores/chatStore";
 import { useProjects, useProject, useAutoSave } from "@/hooks/useProject";
-import type { Project } from "@/types";
+import type { Project, Component, Wire } from "@/types";
 
 import { ComponentsPanel } from "@/components/panels/ComponentsPanel";
 import { Canvas } from "@/components/canvas/Canvas";
@@ -425,7 +425,7 @@ function ProjectsView({
         )}
 
         {!loading && projects.length > 0 && (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-2">
             {projects.map((project) => (
               <ProjectCard
                 key={project.id}
@@ -455,6 +455,185 @@ function ProjectsView({
 
 // --- Project Card ---
 
+// --- Schematic Preview ---
+
+const PREVIEW_PINS: Record<string, { id: string; offset: { x: number; y: number } }[]> = {
+  resistor: [{ id: "1", offset: { x: -30, y: 0 } }, { id: "2", offset: { x: 30, y: 0 } }],
+  capacitor: [{ id: "1", offset: { x: -30, y: 0 } }, { id: "2", offset: { x: 30, y: 0 } }],
+  inductor: [{ id: "1", offset: { x: -30, y: 0 } }, { id: "2", offset: { x: 30, y: 0 } }],
+  potentiometer: [{ id: "1", offset: { x: -30, y: 0 } }, { id: "2", offset: { x: 30, y: 0 } }],
+  voltage_source: [{ id: "+", offset: { x: 0, y: -25 } }, { id: "-", offset: { x: 0, y: 25 } }],
+  current_source: [{ id: "+", offset: { x: 0, y: -25 } }, { id: "-", offset: { x: 0, y: 25 } }],
+  ac_source: [{ id: "+", offset: { x: 0, y: -25 } }, { id: "-", offset: { x: 0, y: 25 } }],
+  battery: [{ id: "+", offset: { x: 0, y: -25 } }, { id: "-", offset: { x: 0, y: 25 } }],
+  diode: [{ id: "anode", offset: { x: -30, y: 0 } }, { id: "cathode", offset: { x: 30, y: 0 } }],
+  led: [{ id: "anode", offset: { x: -30, y: 0 } }, { id: "cathode", offset: { x: 30, y: 0 } }],
+  zener: [{ id: "anode", offset: { x: -30, y: 0 } }, { id: "cathode", offset: { x: 30, y: 0 } }],
+  schottky: [{ id: "anode", offset: { x: -30, y: 0 } }, { id: "cathode", offset: { x: 30, y: 0 } }],
+  npn: [{ id: "base", offset: { x: -30, y: 0 } }, { id: "collector", offset: { x: 15, y: -25 } }, { id: "emitter", offset: { x: 15, y: 25 } }],
+  pnp: [{ id: "base", offset: { x: -30, y: 0 } }, { id: "collector", offset: { x: 15, y: 25 } }, { id: "emitter", offset: { x: 15, y: -25 } }],
+  mosfet_n: [{ id: "gate", offset: { x: -30, y: 0 } }, { id: "drain", offset: { x: 15, y: -25 } }, { id: "source", offset: { x: 15, y: 25 } }],
+  mosfet_p: [{ id: "gate", offset: { x: -30, y: 0 } }, { id: "drain", offset: { x: 15, y: 25 } }, { id: "source", offset: { x: 15, y: -25 } }],
+  opamp: [{ id: "in+", offset: { x: -30, y: -15 } }, { id: "in-", offset: { x: -30, y: 15 } }, { id: "out", offset: { x: 30, y: 0 } }],
+  switch: [{ id: "1", offset: { x: -30, y: 0 } }, { id: "2", offset: { x: 30, y: 0 } }],
+  push_button: [{ id: "1", offset: { x: -30, y: 0 } }, { id: "2", offset: { x: 30, y: 0 } }],
+  ground: [{ id: "1", offset: { x: 0, y: -20 } }],
+  atmega328p: [
+    ...["D0","D1","D2","D3","D4","D5","D6","D7"].map((id, i) => ({ id, offset: { x: -10, y: 50 + i * 18 } })),
+    ...["D8","D9","D10","D11","D12","D13","A0","A1","A2","A3","A4","A5"].map((id, i) => ({ id, offset: { x: 170, y: 50 + i * 18 } })),
+    { id: "VCC", offset: { x: 30, y: 290 } },
+    { id: "GND", offset: { x: 80, y: 290 } },
+    { id: "AREF", offset: { x: 130, y: 290 } },
+  ],
+};
+
+const PREVIEW_CATEGORY: Record<string, string> = {
+  voltage_source: "sources", ac_source: "sources", current_source: "sources", battery: "sources",
+  resistor: "passive", capacitor: "passive", inductor: "passive", potentiometer: "passive",
+  diode: "semiconductors", led: "semiconductors", zener: "semiconductors", schottky: "semiconductors",
+  npn: "semiconductors", pnp: "semiconductors", mosfet_n: "semiconductors", mosfet_p: "semiconductors", opamp: "semiconductors",
+  ground: "connections", switch: "connections", push_button: "connections",
+  atmega328p: "microcontrollers",
+};
+
+const PREVIEW_STROKE: Record<string, string> = {
+  sources: "#f87171", passive: "#c084fc", semiconductors: "#60a5fa",
+  connections: "#9ca3af", microcontrollers: "#4ade80",
+};
+
+function PreviewSymbol({ type }: { type: string }) {
+  const category = PREVIEW_CATEGORY[type] || "connections";
+  const stroke = PREVIEW_STROKE[category] || "#9ca3af";
+  const sw = 1.5;
+
+  switch (type) {
+    case "resistor":
+    case "potentiometer":
+      return <path d="M-30,0 L-20,0 L-17,-8 L-11,8 L-5,-8 L1,8 L7,-8 L13,8 L17,-8 L20,0 L30,0" stroke={stroke} fill="none" strokeWidth={sw} strokeLinejoin="round" />;
+    case "capacitor":
+      return (<g><line x1={-30} y1={0} x2={-3} y2={0} stroke={stroke} strokeWidth={sw} /><line x1={-3} y1={-12} x2={-3} y2={12} stroke={stroke} strokeWidth={sw + 0.5} strokeLinecap="round" /><line x1={3} y1={-12} x2={3} y2={12} stroke={stroke} strokeWidth={sw + 0.5} strokeLinecap="round" /><line x1={3} y1={0} x2={30} y2={0} stroke={stroke} strokeWidth={sw} /></g>);
+    case "inductor":
+      return <path d="M-30,0 L-20,0 A5,5 0 0,1 -10,0 A5,5 0 0,1 0,0 A5,5 0 0,1 10,0 A5,5 0 0,1 20,0 L30,0" stroke={stroke} fill="none" strokeWidth={sw} />;
+    case "voltage_source":
+    case "battery":
+    case "ac_source":
+    case "current_source":
+      return (<g><circle cx={0} cy={0} r={18} stroke={stroke} fill="none" strokeWidth={sw} /><line x1={0} y1={-25} x2={0} y2={-18} stroke={stroke} strokeWidth={sw} /><line x1={0} y1={18} x2={0} y2={25} stroke={stroke} strokeWidth={sw} /></g>);
+    case "diode":
+    case "led":
+    case "zener":
+    case "schottky":
+      return (<g><line x1={-30} y1={0} x2={-7} y2={0} stroke={stroke} strokeWidth={sw} /><polygon points="-7,-10 -7,10 9,0" stroke={stroke} fill="none" strokeWidth={sw} strokeLinejoin="round" /><line x1={9} y1={-10} x2={9} y2={10} stroke={stroke} strokeWidth={sw + 0.3} strokeLinecap="round" /><line x1={9} y1={0} x2={30} y2={0} stroke={stroke} strokeWidth={sw} /></g>);
+    case "npn":
+    case "pnp":
+      return (<g><line x1={-30} y1={0} x2={0} y2={0} stroke={stroke} strokeWidth={sw} /><line x1={0} y1={-12} x2={0} y2={12} stroke={stroke} strokeWidth={sw + 1} strokeLinecap="round" /><line x1={0} y1={-7} x2={15} y2={-25} stroke={stroke} strokeWidth={sw} /><line x1={0} y1={7} x2={15} y2={25} stroke={stroke} strokeWidth={sw} /></g>);
+    case "mosfet_n":
+    case "mosfet_p":
+      return (<g><line x1={-30} y1={0} x2={-10} y2={0} stroke={stroke} strokeWidth={sw} /><line x1={-10} y1={-16} x2={-10} y2={16} stroke={stroke} strokeWidth={sw + 0.5} strokeLinecap="round" /><line x1={-6} y1={-16} x2={-6} y2={-7} stroke={stroke} strokeWidth={sw + 0.5} strokeLinecap="round" /><line x1={-6} y1={-3} x2={-6} y2={3} stroke={stroke} strokeWidth={sw + 0.5} strokeLinecap="round" /><line x1={-6} y1={7} x2={-6} y2={16} stroke={stroke} strokeWidth={sw + 0.5} strokeLinecap="round" /><line x1={-6} y1={-12} x2={15} y2={-12} stroke={stroke} strokeWidth={sw} /><line x1={15} y1={-12} x2={15} y2={-25} stroke={stroke} strokeWidth={sw} /><line x1={-6} y1={12} x2={15} y2={12} stroke={stroke} strokeWidth={sw} /><line x1={15} y1={12} x2={15} y2={25} stroke={stroke} strokeWidth={sw} /><line x1={15} y1={-12} x2={15} y2={12} stroke={stroke} strokeWidth={sw} /></g>);
+    case "opamp":
+      return (<g><polygon points="-25,-25 -25,25 25,0" stroke={stroke} fill="none" strokeWidth={sw} strokeLinejoin="round" /><line x1={-30} y1={-15} x2={-25} y2={-15} stroke={stroke} strokeWidth={sw} /><line x1={-30} y1={15} x2={-25} y2={15} stroke={stroke} strokeWidth={sw} /><line x1={25} y1={0} x2={30} y2={0} stroke={stroke} strokeWidth={sw} /></g>);
+    case "switch":
+      return (<g><line x1={-30} y1={0} x2={-10} y2={0} stroke={stroke} strokeWidth={sw} /><circle cx={-10} cy={0} r={3} stroke={stroke} fill="none" strokeWidth={sw} /><circle cx={10} cy={0} r={3} stroke={stroke} fill="none" strokeWidth={sw} /><line x1={10} y1={0} x2={30} y2={0} stroke={stroke} strokeWidth={sw} /><line x1={-7} y1={0} x2={7} y2={0} stroke={stroke} strokeWidth={sw} /></g>);
+    case "push_button":
+      return (<g><line x1={-30} y1={0} x2={-10} y2={0} stroke={stroke} strokeWidth={sw} /><circle cx={-10} cy={0} r={3} stroke={stroke} fill="none" strokeWidth={sw} /><circle cx={10} cy={0} r={3} stroke={stroke} fill="none" strokeWidth={sw} /><line x1={10} y1={0} x2={30} y2={0} stroke={stroke} strokeWidth={sw} /><line x1={-7} y1={-1} x2={9} y2={-8} stroke={stroke} strokeWidth={sw} /></g>);
+    case "ground":
+      return (<g><line x1={0} y1={-20} x2={0} y2={0} stroke={stroke} strokeWidth={sw} /><line x1={-14} y1={0} x2={14} y2={0} stroke={stroke} strokeWidth={sw + 0.3} strokeLinecap="round" /><line x1={-9} y1={5} x2={9} y2={5} stroke={stroke} strokeWidth={sw + 0.3} strokeLinecap="round" /><line x1={-4} y1={10} x2={4} y2={10} stroke={stroke} strokeWidth={sw + 0.3} strokeLinecap="round" /></g>);
+    case "atmega328p":
+      return <rect x={-10} y={0} width={180} height={290} rx={4} stroke={stroke} fill="none" strokeWidth={sw} />;
+    default:
+      return <rect x={-25} y={-18} width={50} height={36} rx={3} stroke={stroke} fill="none" strokeWidth={sw} />;
+  }
+}
+
+function SchematicPreview({ components, wires, projectId }: { components: Component[]; wires: Wire[]; projectId: string }) {
+  if (!components || components.length === 0) {
+    return (
+      <svg viewBox="0 0 200 120" className="h-full w-full" preserveAspectRatio="xMidYMid meet">
+        <defs>
+          <pattern id={`preview-grid-empty-${projectId}`} width={20} height={20} patternUnits="userSpaceOnUse">
+            <circle cx={10} cy={10} r={0.8} fill="currentColor" opacity="0.15" />
+          </pattern>
+        </defs>
+        <rect width={200} height={120} fill={`url(#preview-grid-empty-${projectId})`} />
+        <text x={100} y={64} textAnchor="middle" fill="currentColor" opacity="0.3" fontSize="12">Empty</text>
+      </svg>
+    );
+  }
+
+  // Compute bounding box
+  const padding = 40;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const comp of components) {
+    const pins = PREVIEW_PINS[comp.type] || [{ id: "1", offset: { x: -30, y: 0 } }, { id: "2", offset: { x: 30, y: 0 } }];
+    for (const pin of pins) {
+      const px = comp.position.x + pin.offset.x;
+      const py = comp.position.y + pin.offset.y;
+      if (px < minX) minX = px;
+      if (py < minY) minY = py;
+      if (px > maxX) maxX = px;
+      if (py > maxY) maxY = py;
+    }
+    // Also account for the component center
+    if (comp.position.x - 30 < minX) minX = comp.position.x - 30;
+    if (comp.position.y - 25 < minY) minY = comp.position.y - 25;
+    if (comp.position.x + 30 > maxX) maxX = comp.position.x + 30;
+    if (comp.position.y + 25 > maxY) maxY = comp.position.y + 25;
+  }
+
+  const vbX = minX - padding;
+  const vbY = minY - padding;
+  const vbW = Math.max(maxX - minX + padding * 2, 100);
+  const vbH = Math.max(maxY - minY + padding * 2, 60);
+
+  // Generate wire paths
+  const wirePaths: { path: string; key: string }[] = [];
+  for (const wire of wires) {
+    const fromComp = components.find(c => c.id === wire.fromComponent || c.label === wire.fromComponent);
+    const toComp = components.find(c => c.id === wire.toComponent || c.label === wire.toComponent);
+    if (!fromComp || !toComp) continue;
+    const fromPins = PREVIEW_PINS[fromComp.type] || [{ id: "1", offset: { x: -30, y: 0 } }, { id: "2", offset: { x: 30, y: 0 } }];
+    const toPins = PREVIEW_PINS[toComp.type] || [{ id: "1", offset: { x: -30, y: 0 } }, { id: "2", offset: { x: 30, y: 0 } }];
+    const fp = fromPins.find(p => p.id === wire.fromPin) || fromPins[0];
+    const tp = toPins.find(p => p.id === wire.toPin) || toPins[0];
+    const sx = fromComp.position.x + fp.offset.x;
+    const sy = fromComp.position.y + fp.offset.y;
+    const ex = toComp.position.x + tp.offset.x;
+    const ey = toComp.position.y + tp.offset.y;
+    // Simple L-shaped wire
+    const path = Math.abs(ex - sx) > Math.abs(ey - sy)
+      ? `M${sx},${sy} L${ex},${sy} L${ex},${ey}`
+      : `M${sx},${sy} L${sx},${ey} L${ex},${ey}`;
+    wirePaths.push({ path, key: wire.id });
+  }
+
+  const gridSpacing = Math.max(20, Math.min(vbW, vbH) / 15);
+
+  return (
+    <svg
+      viewBox={`${vbX} ${vbY} ${vbW} ${vbH}`}
+      className="h-full w-full"
+      preserveAspectRatio="xMidYMid meet"
+    >
+      <defs>
+        <pattern id={`preview-grid-${projectId}`} width={gridSpacing} height={gridSpacing} patternUnits="userSpaceOnUse">
+          <circle cx={gridSpacing / 2} cy={gridSpacing / 2} r={0.8} fill="currentColor" opacity="0.15" />
+        </pattern>
+      </defs>
+      <rect x={vbX} y={vbY} width={vbW} height={vbH} fill={`url(#preview-grid-${projectId})`} />
+      {wirePaths.map(w => (
+        <path key={w.key} d={w.path} fill="none" stroke="#6b7280" strokeWidth={1} />
+      ))}
+      {components.filter(c => c.type !== "text_annotation").map(comp => (
+        <g key={comp.id} transform={`translate(${comp.position.x}, ${comp.position.y}) rotate(${comp.rotation || 0})`}>
+          <PreviewSymbol type={comp.type} />
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+// --- Project Card ---
+
 function ProjectCard({
   project,
   isActive,
@@ -466,28 +645,22 @@ function ProjectCard({
   onClick: () => void;
   onDelete: () => void;
 }) {
-  const componentCount = project.schematic_data?.components?.length ?? 0;
-  const wireCount = project.schematic_data?.wires?.length ?? 0;
-
   return (
     <div
       onClick={onClick}
-      className={`group relative flex cursor-pointer flex-col rounded-lg border p-4 transition-colors hover:border-primary/50 hover:bg-accent/30 ${
+      className={`group relative flex cursor-pointer flex-col rounded-xl border p-6 transition-colors hover:border-primary/50 hover:bg-accent/30 ${
         isActive ? "border-primary/50 bg-accent/20" : "bg-card"
       }`}
     >
-      <div className="mb-2 flex h-16 items-center justify-center rounded-md bg-muted/50">
-        {componentCount > 0 ? (
-          <span className="text-[11px] text-muted-foreground">
-            {componentCount} component{componentCount !== 1 ? "s" : ""}
-            {wireCount > 0 && `, ${wireCount} wire${wireCount !== 1 ? "s" : ""}`}
-          </span>
-        ) : (
-          <span className="text-[11px] text-muted-foreground">Empty</span>
-        )}
+      <div className="mb-4 flex h-56 items-center justify-center rounded-lg bg-muted/30 border border-border/50 overflow-hidden p-4">
+        <SchematicPreview
+          projectId={project.id}
+          components={project.schematic_data?.components ?? []}
+          wires={project.schematic_data?.wires ?? []}
+        />
       </div>
 
-      <h3 className="truncate text-sm font-medium">{project.name}</h3>
+      <h3 className="truncate text-base font-medium">{project.name}</h3>
       {project.description && (
         <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{project.description}</p>
       )}

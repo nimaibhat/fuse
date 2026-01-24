@@ -104,19 +104,19 @@ export default function StudioPage() {
   return (
     <div className="flex h-screen flex-col overflow-hidden">
       {/* Header */}
-      <header className="flex h-12 items-center justify-between border-b px-4">
+      <header className="flex h-14 items-center justify-between border-b px-5">
         <div className="flex items-center gap-3">
-          <h1 className="text-sm font-semibold">{project.name}</h1>
-          <div className="h-4 w-px bg-border" />
+          <h1 className="text-base font-semibold">{project.name}</h1>
+          <div className="h-5 w-px bg-border" />
           <ProjectNav projectId={projectId} />
           {saving && (
-            <span className="text-xs text-muted-foreground">Saving...</span>
+            <span className="text-sm text-muted-foreground">Saving...</span>
           )}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3">
           <button
             onClick={() => setBottomPanelOpen(!bottomPanelOpen)}
-            className="rounded-md border px-2.5 py-1 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+            className="rounded-md border px-3 py-1.5 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
           >
             {bottomPanelOpen ? "Hide" : "Show"} Panel
           </button>
