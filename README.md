@@ -18,7 +18,7 @@ Projects are persisted in Supabase (Postgres + Auth). The schematic state auto-s
 
 **Frontend:** Next.js, React, TypeScript, Tailwind CSS, Zustand (state), react-resizable-panels, Supabase client
 
-**Backend:** Python, FastAPI, Anthropic SDK (Claude), ngspice, NumPy, avr-gcc (firmware compilation)
+**Backend:** Python, FastAPI, Anthropic SDK (Claude), ngspice, NumPy, C (simavr bridge for MCU emulation), avr-gcc (firmware compilation)
 
 **Infrastructure:** Supabase (auth + database)
 
