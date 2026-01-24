@@ -21,8 +21,9 @@ import { WaveformPanel } from "@/components/panels/WaveformPanel";
 import { CodeEditorPanel } from "@/components/designer/CodeEditorPanel";
 import { ExportMenu } from "@/components/designer/ExportMenu";
 import { CommandPalette } from "@/components/designer/CommandPalette";
+import { ProjectNav } from "@/components/project/ProjectNav";
 
-export default function DesignerPage() {
+export default function StudioPage() {
   const { projectId } = useParams<{ projectId: string }>();
   const { project, loading, error } = useProject(projectId);
   const [bottomPanelOpen, setBottomPanelOpen] = useState(false);
@@ -106,6 +107,8 @@ export default function DesignerPage() {
       <header className="flex h-12 items-center justify-between border-b px-4">
         <div className="flex items-center gap-3">
           <h1 className="text-sm font-semibold">{project.name}</h1>
+          <div className="h-4 w-px bg-border" />
+          <ProjectNav projectId={projectId} />
           {saving && (
             <span className="text-xs text-muted-foreground">Saving...</span>
           )}

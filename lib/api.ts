@@ -13,6 +13,8 @@ import type {
   FirmwareSimRequest,
   FirmwareSimResponse,
   FirmwareSimEvent,
+  BreadboardLayout,
+  Project,
 } from "@/types";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -241,6 +243,20 @@ export async function* streamFirmwareSimulation(
       // Skip malformed JSON
     }
   }
+}
+
+// --- Projects ---
+
+export async function getProject(id: string): Promise<Project> {
+  return get(`/api/v1/projects/${id}`);
+}
+
+// --- Breadboard ---
+
+export async function generateBreadboard(
+  schematic: SchematicData
+): Promise<BreadboardLayout> {
+  return post("/api/v1/breadboard/generate", schematic);
 }
 
 // --- Health ---

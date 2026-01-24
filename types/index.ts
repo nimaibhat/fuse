@@ -195,3 +195,40 @@ export type FirmwareSimEvent =
   | { event: "simulate_progress"; data: { percent: number } }
   | { event: "simulate_done"; data: CoSimResults }
   | { event: "error"; data: { message: string } };
+
+// --- Breadboard Layout Types ---
+
+export interface BreadboardHole {
+  row: string;
+  col: number;
+}
+
+export type WireColor = "red" | "black" | "blue" | "green" | "yellow" | "orange" | "white";
+
+export interface BreadboardWire {
+  id: string;
+  start: BreadboardHole;
+  end: BreadboardHole;
+  color: WireColor;
+  label?: string;
+}
+
+export type BreadboardComponentType = "resistor" | "capacitor" | "led" | "diode" | "ic" | "mcu" | "transistor" | "button";
+
+export interface BreadboardComponent {
+  id: string;
+  type: BreadboardComponentType;
+  label: string;
+  value?: string;
+  pins: BreadboardHole[];
+  pin_labels?: string[];
+  rotation?: number;
+  color?: string;
+}
+
+export interface BreadboardLayout {
+  components: BreadboardComponent[];
+  wires: BreadboardWire[];
+  vcc_voltage: number;
+  notes?: string;
+}

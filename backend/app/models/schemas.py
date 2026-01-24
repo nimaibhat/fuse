@@ -1,3 +1,4 @@
+from enum import Enum
 from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel
@@ -189,3 +190,58 @@ class FirmwareSimResponse(BaseModel):
     results: Optional[CoSimResults] = None
     netlist: Optional[str] = None
     error: Optional[str] = None
+
+
+# --- Breadboard Layout Models ---
+
+
+class BreadboardHole(BaseModel):
+    row: str
+    col: int
+
+
+class WireColor(str, Enum):
+    RED = "red"
+    BLACK = "black"
+    BLUE = "blue"
+    GREEN = "green"
+    YELLOW = "yellow"
+    ORANGE = "orange"
+    WHITE = "white"
+
+
+class BreadboardWire(BaseModel):
+    id: str
+    start: BreadboardHole
+    end: BreadboardHole
+    color: WireColor = WireColor.BLUE
+    label: Optional[str] = None
+
+
+class BreadboardComponentType(str, Enum):
+    RESISTOR = "resistor"
+    CAPACITOR = "capacitor"
+    LED = "led"
+    DIODE = "diode"
+    IC = "ic"
+    MCU = "mcu"
+    TRANSISTOR = "transistor"
+    BUTTON = "button"
+
+
+class BreadboardComponent(BaseModel):
+    id: str
+    type: BreadboardComponentType
+    label: str
+    value: Optional[str] = None
+    pins: List[BreadboardHole]
+    pin_labels: Optional[List[str]] = None
+    rotation: int = 0
+    color: Optional[str] = None
+
+
+class BreadboardLayout(BaseModel):
+    components: List[BreadboardComponent]
+    wires: List[BreadboardWire]
+    vcc_voltage: float = 5.0
+    notes: Optional[str] = None

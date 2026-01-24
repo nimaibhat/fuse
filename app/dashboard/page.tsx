@@ -23,8 +23,11 @@ import { WaveformPanel } from "@/components/panels/WaveformPanel";
 import { CodeEditorPanel } from "@/components/designer/CodeEditorPanel";
 import { ExportMenu } from "@/components/designer/ExportMenu";
 import { CommandPalette } from "@/components/designer/CommandPalette";
+import BreadboardCanvas from "@/components/breadboard/BreadboardCanvas";
+import { generateBreadboard } from "@/lib/api";
+import type { BreadboardLayout } from "@/types";
 
-type Tab = "studio" | "projects";
+type Tab = "studio" | "projects" | "breadboard";
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -74,11 +77,19 @@ export default function DashboardPage() {
           >
             Projects
           </TabButton>
+          {activeProjectId && (
+            <TabButton
+              active={activeTab === "breadboard"}
+              onClick={() => setActiveTab("breadboard")}
+            >
+              Breadboard
+            </TabButton>
+          )}
         </div>
 
         <div className="ml-auto flex items-center gap-3">
           {activeTab === "studio" && activeProjectId && (
-            <DesignerActions projectId={activeProjectId} />
+            <StudioActions projectId={activeProjectId} />
           )}
 
           {activeTab === "studio" && activeProjectId && (
@@ -132,7 +143,7 @@ export default function DashboardPage() {
           />
         )}
         {activeTab === "studio" && activeProjectId && (
-          <DesignerView projectId={activeProjectId} onSavingChange={setIsSaving} />
+          <StudioView projectId={activeProjectId} onSavingChange={setIsSaving} />
         )}
         {activeTab === "studio" && !activeProjectId && (
           <div className="flex h-full items-center justify-center">
@@ -146,6 +157,9 @@ export default function DashboardPage() {
               </button>
             </div>
           </div>
+        )}
+        {activeTab === "breadboard" && activeProjectId && (
+          <BreadboardView projectId={activeProjectId} />
         )}
       </div>
     </div>
@@ -180,9 +194,9 @@ function TabButton({
   );
 }
 
-// --- Designer Actions (header right side) ---
+// --- Studio Actions (header right side) ---
 
-function DesignerActions({ projectId }: { projectId: string }) {
+function StudioActions({ projectId }: { projectId: string }) {
   const { project } = useProject(projectId);
 
   if (!project) return null;
@@ -197,9 +211,9 @@ function DesignerActions({ projectId }: { projectId: string }) {
   );
 }
 
-// --- Designer View ---
+// --- Studio View ---
 
-function DesignerView({ projectId, onSavingChange }: { projectId: string; onSavingChange?: (saving: boolean) => void }) {
+function StudioView({ projectId, onSavingChange }: { projectId: string; onSavingChange?: (saving: boolean) => void }) {
   const { project, loading, error } = useProject(projectId);
   const [bottomOpen, setBottomOpen] = useState(false);
   const [bottomTab, setBottomTab] = useState<"waveform" | "firmware">("waveform");
@@ -562,6 +576,102 @@ function DeleteDialog({ project, onClose, onConfirm }: { project: Project; onClo
             {deleting ? "Deleting..." : "Delete"}
           </button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+// --- Breadboard View ---
+
+function BreadboardView({ projectId }: { projectId: string }) {
+  const { project, loading: projectLoading } = useProject(projectId);
+  const [layout, setLayout] = useState<BreadboardLayout | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [zoom, setZoom] = useState(1);
+
+  useEffect(() => {
+    if (!project) return;
+    if (project.schematic_data.components.length === 0) {
+      setError("No components in schematic. Add components in Studio first.");
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    generateBreadboard(project.schematic_data)
+      .then(setLayout)
+      .catch(() => setError("Failed to generate breadboard layout"))
+      .finally(() => setLoading(false));
+  }, [project]);
+
+  if (projectLoading || loading) {
+    return (
+      <div className="flex h-full items-center justify-center">
+        <div className="text-sm text-muted-foreground">Generating breadboard layout...</div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="flex h-full items-center justify-center">
+        <p className="text-sm text-muted-foreground">{error}</p>
+      </div>
+    );
+  }
+
+  if (!layout) return null;
+
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex items-center gap-2 border-b px-4 py-2">
+        <button
+          onClick={() => setZoom((z) => Math.max(0.5, z - 0.25))}
+          className="rounded-md border px-2 py-1 text-xs text-muted-foreground hover:bg-accent transition-colors"
+        >
+          −
+        </button>
+        <span className="text-xs text-muted-foreground w-12 text-center">{Math.round(zoom * 100)}%</span>
+        <button
+          onClick={() => setZoom((z) => Math.min(2, z + 0.25))}
+          className="rounded-md border px-2 py-1 text-xs text-muted-foreground hover:bg-accent transition-colors"
+        >
+          +
+        </button>
+        <button
+          onClick={() => {
+            setLoading(true);
+            generateBreadboard(project!.schematic_data)
+              .then(setLayout)
+              .catch(() => setError("Failed to regenerate"))
+              .finally(() => setLoading(false));
+          }}
+          className="ml-2 rounded-md border px-2.5 py-1 text-xs text-muted-foreground hover:bg-accent transition-colors"
+        >
+          Regenerate
+        </button>
+      </div>
+      <div className="flex-1 overflow-auto p-6 flex flex-col items-center gap-4">
+        <BreadboardCanvas layout={layout} zoom={zoom} />
+        {layout.notes && (
+          <div className="rounded-lg border p-3 max-w-xl">
+            <h4 className="text-xs font-medium mb-1">Assembly Notes</h4>
+            <p className="text-xs text-muted-foreground">{layout.notes}</p>
+          </div>
+        )}
+        {layout.components.length > 0 && (
+          <div className="rounded-lg border p-3 max-w-xl w-full">
+            <h4 className="text-xs font-medium mb-2">Parts List</h4>
+            <div className="space-y-1">
+              {layout.components.map((comp) => (
+                <div key={comp.id} className="flex justify-between text-xs">
+                  <span className="font-mono text-foreground">{comp.label}</span>
+                  <span className="text-muted-foreground">{comp.value || comp.type}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
