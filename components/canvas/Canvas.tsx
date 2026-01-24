@@ -1,0 +1,1224 @@
+"use client";
+
+import { useCallback, useRef, useState } from "react";
+import { useSchematicStore } from "@/stores/schematicStore";
+import { useSimulationStore } from "@/stores/simulationStore";
+import type { Component, Wire, Position, ComponentDefinition } from "@/types";
+
+type Tool = "select" | "wire" | "text" | "box_select";
+
+interface PinDef {
+  id: string;
+  offset: Position;
+}
+
+const COMPONENT_PINS: Record<string, PinDef[]> = {
+  resistor: [
+    { id: "1", offset: { x: -30, y: 0 } },
+    { id: "2", offset: { x: 30, y: 0 } },
+  ],
+  capacitor: [
+    { id: "1", offset: { x: -30, y: 0 } },
+    { id: "2", offset: { x: 30, y: 0 } },
+  ],
+  inductor: [
+    { id: "1", offset: { x: -30, y: 0 } },
+    { id: "2", offset: { x: 30, y: 0 } },
+  ],
+  potentiometer: [
+    { id: "1", offset: { x: -30, y: 0 } },
+    { id: "2", offset: { x: 30, y: 0 } },
+  ],
+  voltage_source: [
+    { id: "+", offset: { x: 0, y: -25 } },
+    { id: "-", offset: { x: 0, y: 25 } },
+  ],
+  current_source: [
+    { id: "+", offset: { x: 0, y: -25 } },
+    { id: "-", offset: { x: 0, y: 25 } },
+  ],
+  ac_source: [
+    { id: "+", offset: { x: 0, y: -25 } },
+    { id: "-", offset: { x: 0, y: 25 } },
+  ],
+  battery: [
+    { id: "+", offset: { x: 0, y: -25 } },
+    { id: "-", offset: { x: 0, y: 25 } },
+  ],
+  diode: [
+    { id: "anode", offset: { x: -30, y: 0 } },
+    { id: "cathode", offset: { x: 30, y: 0 } },
+  ],
+  led: [
+    { id: "anode", offset: { x: -30, y: 0 } },
+    { id: "cathode", offset: { x: 30, y: 0 } },
+  ],
+  zener: [
+    { id: "anode", offset: { x: -30, y: 0 } },
+    { id: "cathode", offset: { x: 30, y: 0 } },
+  ],
+  schottky: [
+    { id: "anode", offset: { x: -30, y: 0 } },
+    { id: "cathode", offset: { x: 30, y: 0 } },
+  ],
+  npn: [
+    { id: "base", offset: { x: -30, y: 0 } },
+    { id: "collector", offset: { x: 15, y: -25 } },
+    { id: "emitter", offset: { x: 15, y: 25 } },
+  ],
+  pnp: [
+    { id: "base", offset: { x: -30, y: 0 } },
+    { id: "collector", offset: { x: 15, y: 25 } },
+    { id: "emitter", offset: { x: 15, y: -25 } },
+  ],
+  mosfet_n: [
+    { id: "gate", offset: { x: -30, y: 0 } },
+    { id: "drain", offset: { x: 15, y: -25 } },
+    { id: "source", offset: { x: 15, y: 25 } },
+  ],
+  mosfet_p: [
+    { id: "gate", offset: { x: -30, y: 0 } },
+    { id: "drain", offset: { x: 15, y: 25 } },
+    { id: "source", offset: { x: 15, y: -25 } },
+  ],
+  opamp: [
+    { id: "in+", offset: { x: -30, y: -15 } },
+    { id: "in-", offset: { x: -30, y: 15 } },
+    { id: "out", offset: { x: 30, y: 0 } },
+  ],
+  switch: [
+    { id: "1", offset: { x: -30, y: 0 } },
+    { id: "2", offset: { x: 30, y: 0 } },
+  ],
+  push_button: [
+    { id: "1", offset: { x: -30, y: 0 } },
+    { id: "2", offset: { x: 30, y: 0 } },
+  ],
+  ground: [{ id: "1", offset: { x: 0, y: -20 } }],
+  text_annotation: [],
+};
+
+const DEFAULT_PINS: PinDef[] = [
+  { id: "1", offset: { x: -30, y: 0 } },
+  { id: "2", offset: { x: 30, y: 0 } },
+];
+
+function getPins(type: string): PinDef[] {
+  return COMPONENT_PINS[type] || DEFAULT_PINS;
+}
+
+function getPinWorldPos(comp: Component, pin: PinDef): Position {
+  return {
+    x: comp.position.x + pin.offset.x,
+    y: comp.position.y + pin.offset.y,
+  };
+}
+
+export function Canvas() {
+  const components = useSchematicStore((s) => s.components);
+  const wires = useSchematicStore((s) => s.wires);
+  const selectedIds = useSchematicStore((s) => s.selectedIds);
+  const canvasOffset = useSchematicStore((s) => s.canvasOffset);
+  const zoomLevel = useSchematicStore((s) => s.zoomLevel);
+  const select = useSchematicStore((s) => s.select);
+  const clearSelection = useSchematicStore((s) => s.clearSelection);
+  const moveComponent = useSchematicStore((s) => s.moveComponent);
+  const setCanvasOffset = useSchematicStore((s) => s.setCanvasOffset);
+  const setZoomLevel = useSchematicStore((s) => s.setZoomLevel);
+  const addComponent = useSchematicStore((s) => s.addComponent);
+  const updateComponent = useSchematicStore((s) => s.updateComponent);
+  const addWire = useSchematicStore((s) => s.addWire);
+
+  const simStatus = useSimulationStore((s) => s.status);
+  const runSimulation = useSimulationStore((s) => s.runSimulation);
+
+  const [activeTool, setActiveTool] = useState<Tool>("select");
+  const [wireStart, setWireStart] = useState<{
+    componentId: string;
+    pinId: string;
+    pos: Position;
+  } | null>(null);
+  const [wirePreview, setWirePreview] = useState<Position | null>(null);
+  const [boxSelectStart, setBoxSelectStart] = useState<Position | null>(null);
+  const [boxSelectEnd, setBoxSelectEnd] = useState<Position | null>(null);
+  const [textInput, setTextInput] = useState<{
+    screenPos: Position;
+    canvasPos: Position;
+  } | null>(null);
+  const [textValue, setTextValue] = useState("");
+  const [editingTextId, setEditingTextId] = useState<string | null>(null);
+  const resizeRef = useRef<{
+    id: string;
+    handle: string;
+    startMouse: Position;
+    startPos: Position;
+    startWidth: number;
+    startHeight: number;
+  } | null>(null);
+
+  const svgRef = useRef<SVGSVGElement>(null);
+  const dragRef = useRef<{
+    type: "component" | "canvas";
+    id?: string;
+    startMouse: Position;
+    startPos: Position;
+  } | null>(null);
+
+  const screenToCanvas = useCallback(
+    (screenX: number, screenY: number): Position => {
+      const rect = svgRef.current?.getBoundingClientRect();
+      if (!rect) return { x: screenX, y: screenY };
+      return {
+        x: (screenX - rect.left - canvasOffset.x) / zoomLevel,
+        y: (screenY - rect.top - canvasOffset.y) / zoomLevel,
+      };
+    },
+    [canvasOffset, zoomLevel]
+  );
+
+  // Find the closest pin within a snap radius
+  const findPinAt = useCallback(
+    (canvasPos: Position): { componentId: string; pinId: string; pos: Position } | null => {
+      const snapRadius = 12;
+      let closest: { componentId: string; pinId: string; pos: Position; dist: number } | null = null;
+
+      for (const comp of components) {
+        const pins = getPins(comp.type);
+        for (const pin of pins) {
+          const pinPos = getPinWorldPos(comp, pin);
+          const dx = canvasPos.x - pinPos.x;
+          const dy = canvasPos.y - pinPos.y;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          if (dist < snapRadius && (!closest || dist < closest.dist)) {
+            closest = { componentId: comp.id, pinId: pin.id, pos: pinPos, dist };
+          }
+        }
+      }
+
+      return closest ? { componentId: closest.componentId, pinId: closest.pinId, pos: closest.pos } : null;
+    },
+    [components]
+  );
+
+  const handleMouseDown = (e: React.MouseEvent) => {
+    if (activeTool === "wire" || activeTool === "text") return;
+
+    const isCanvasBg = e.target === svgRef.current || (e.target as SVGElement).tagName === "rect" && (e.target as SVGElement).getAttribute("fill") === "url(#grid)";
+
+    if (activeTool === "box_select" && isCanvasBg) {
+      const canvasPos = screenToCanvas(e.clientX, e.clientY);
+      setBoxSelectStart(canvasPos);
+      setBoxSelectEnd(canvasPos);
+      clearSelection();
+      return;
+    }
+
+    if (isCanvasBg) {
+      clearSelection();
+      setEditingTextId(null);
+      dragRef.current = {
+        type: "canvas",
+        startMouse: { x: e.clientX, y: e.clientY },
+        startPos: canvasOffset,
+      };
+    }
+  };
+
+  const commitTextInput = () => {
+    if (textInput && textValue.trim()) {
+      const comp: Component = {
+        id: crypto.randomUUID(),
+        type: "text_annotation",
+        position: textInput.canvasPos,
+        rotation: 0,
+        properties: { text: textValue.trim(), width: 150, height: 36, fontSize: 12 },
+        label: "",
+      };
+      addComponent(comp);
+    }
+    setTextInput(null);
+    setTextValue("");
+  };
+
+  const handleCanvasClick = (e: React.MouseEvent) => {
+    if (activeTool === "text") {
+      if (textInput) {
+        commitTextInput();
+        return;
+      }
+      const rect = svgRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const screenPos = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+      const canvasPos = screenToCanvas(e.clientX, e.clientY);
+      setTextInput({ screenPos, canvasPos });
+      setTextValue("");
+      return;
+    }
+
+    if (activeTool !== "wire") return;
+
+    const canvasPos = screenToCanvas(e.clientX, e.clientY);
+    const pinHit = findPinAt(canvasPos);
+
+    if (!wireStart) {
+      if (pinHit) {
+        setWireStart(pinHit);
+      }
+    } else {
+      if (pinHit && pinHit.componentId !== wireStart.componentId) {
+        const fromComp = components.find((c) => c.id === wireStart.componentId);
+        const toComp = components.find((c) => c.id === pinHit.componentId);
+
+        const wire: Wire = {
+          id: crypto.randomUUID(),
+          points: [wireStart.pos, pinHit.pos],
+          fromComponent: fromComp?.label || wireStart.componentId,
+          fromPin: wireStart.pinId,
+          toComponent: toComp?.label || pinHit.componentId,
+          toPin: pinHit.pinId,
+        };
+        addWire(wire);
+      }
+      setWireStart(null);
+      setWirePreview(null);
+    }
+  };
+
+  const handleComponentMouseDown = (e: React.MouseEvent, id: string) => {
+    if (activeTool === "wire") return;
+    e.stopPropagation();
+    select([id]);
+    const comp = components.find((c) => c.id === id);
+    if (comp) {
+      dragRef.current = {
+        type: "component",
+        id,
+        startMouse: { x: e.clientX, y: e.clientY },
+        startPos: comp.position,
+      };
+    }
+  };
+
+  const handleMouseMove = (e: React.MouseEvent) => {
+    // Resize text box
+    if (resizeRef.current) {
+      const dx = (e.clientX - resizeRef.current.startMouse.x) / zoomLevel;
+      const dy = (e.clientY - resizeRef.current.startMouse.y) / zoomLevel;
+      const { handle, startPos, startWidth, startHeight, id } = resizeRef.current;
+
+      let newX = startPos.x;
+      let newY = startPos.y;
+      let newW = startWidth;
+      let newH = startHeight;
+
+      if (handle.includes("e")) { newW = Math.max(60, startWidth + dx); }
+      if (handle.includes("w")) { newW = Math.max(60, startWidth - dx); newX = startPos.x + (startWidth - newW); }
+      if (handle.includes("s")) { newH = Math.max(24, startHeight + dy); }
+      if (handle.includes("n")) { newH = Math.max(24, startHeight - dy); newY = startPos.y + (startHeight - newH); }
+
+      moveComponent(id, { x: newX, y: newY });
+      updateComponent(id, { properties: { text: components.find(c => c.id === id)?.properties.text || "", width: newW, height: newH } });
+      return;
+    }
+
+    // Box select preview
+    if (activeTool === "box_select" && boxSelectStart) {
+      setBoxSelectEnd(screenToCanvas(e.clientX, e.clientY));
+      return;
+    }
+
+    // Wire preview
+    if (activeTool === "wire" && wireStart) {
+      setWirePreview(screenToCanvas(e.clientX, e.clientY));
+      return;
+    }
+
+    if (!dragRef.current) return;
+    const dx = (e.clientX - dragRef.current.startMouse.x) / zoomLevel;
+    const dy = (e.clientY - dragRef.current.startMouse.y) / zoomLevel;
+
+    if (dragRef.current.type === "canvas") {
+      setCanvasOffset({
+        x: dragRef.current.startPos.x + dx * zoomLevel,
+        y: dragRef.current.startPos.y + dy * zoomLevel,
+      });
+    } else if (dragRef.current.type === "component" && dragRef.current.id) {
+      moveComponent(dragRef.current.id, {
+        x: dragRef.current.startPos.x + dx,
+        y: dragRef.current.startPos.y + dy,
+      });
+    }
+  };
+
+  const handleMouseUp = () => {
+    resizeRef.current = null;
+
+    // Finalize box selection
+    if (activeTool === "box_select" && boxSelectStart && boxSelectEnd) {
+      const x1 = Math.min(boxSelectStart.x, boxSelectEnd.x);
+      const y1 = Math.min(boxSelectStart.y, boxSelectEnd.y);
+      const x2 = Math.max(boxSelectStart.x, boxSelectEnd.x);
+      const y2 = Math.max(boxSelectStart.y, boxSelectEnd.y);
+
+      const ids = components
+        .filter((c) => c.position.x >= x1 && c.position.x <= x2 && c.position.y >= y1 && c.position.y <= y2)
+        .map((c) => c.id);
+
+      if (ids.length > 0) select(ids);
+      setBoxSelectStart(null);
+      setBoxSelectEnd(null);
+    }
+
+    dragRef.current = null;
+  };
+
+  const handleWheel = (e: React.WheelEvent) => {
+    e.preventDefault();
+    const rect = svgRef.current?.getBoundingClientRect();
+    if (!rect) return;
+
+    const delta = e.deltaY > 0 ? 0.9 : 1.1;
+    const newZoom = Math.min(3, Math.max(0.25, zoomLevel * delta));
+
+    // Mouse position relative to SVG element
+    const mouseX = e.clientX - rect.left;
+    const mouseY = e.clientY - rect.top;
+
+    // Adjust offset so the point under the cursor stays fixed
+    const newOffsetX = mouseX - ((mouseX - canvasOffset.x) / zoomLevel) * newZoom;
+    const newOffsetY = mouseY - ((mouseY - canvasOffset.y) / zoomLevel) * newZoom;
+
+    setCanvasOffset({ x: newOffsetX, y: newOffsetY });
+    setZoomLevel(newZoom);
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    if (e.dataTransfer.types.includes("application/fuse-component")) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "copy";
+    }
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    const json = e.dataTransfer.getData("application/fuse-component");
+    if (!json) return;
+
+    const def: ComponentDefinition = JSON.parse(json);
+    const position = screenToCanvas(e.clientX, e.clientY);
+
+    const existing = useSchematicStore.getState().components;
+    const count = existing.filter((c) => c.type === def.type).length;
+    const prefix = def.type === "ground" ? "GND" : def.type.charAt(0).toUpperCase();
+    const label = `${prefix}${count + 1}`;
+
+    const comp: Component = {
+      id: crypto.randomUUID(),
+      type: def.type,
+      position,
+      rotation: 0,
+      properties: { ...def.defaultProperties } as Record<string, string | number>,
+      label,
+    };
+    addComponent(comp);
+    select([comp.id]);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Escape") {
+      if (wireStart) {
+        setWireStart(null);
+        setWirePreview(null);
+      } else if (boxSelectStart) {
+        setBoxSelectStart(null);
+        setBoxSelectEnd(null);
+      } else {
+        setActiveTool("select");
+        clearSelection();
+      }
+    }
+    if (e.key === "w" && !e.metaKey && !e.ctrlKey) {
+      setActiveTool(activeTool === "wire" ? "select" : "wire");
+    }
+    if (e.key === "t" && !e.metaKey && !e.ctrlKey) {
+      setActiveTool(activeTool === "text" ? "select" : "text");
+    }
+    if (e.key === "b" && !e.metaKey && !e.ctrlKey) {
+      setActiveTool(activeTool === "box_select" ? "select" : "box_select");
+    }
+    if (e.key === "Delete" || e.key === "Backspace") {
+      const state = useSchematicStore.getState();
+      for (const id of selectedIds) {
+        state.removeComponent(id);
+        state.removeWire(id);
+      }
+    }
+    if ((e.metaKey || e.ctrlKey) && e.key === "z") {
+      e.preventDefault();
+      if (e.shiftKey) {
+        useSchematicStore.getState().redo();
+      } else {
+        useSchematicStore.getState().undo();
+      }
+    }
+  };
+
+  const handleSimulate = () => {
+    runSimulation();
+  };
+
+  return (
+    <div
+      className="relative h-full w-full overflow-hidden bg-background"
+      onDragOver={handleDragOver}
+      onDrop={handleDrop}
+      onKeyDown={handleKeyDown}
+      tabIndex={0}
+    >
+      {/* Wire mode hint */}
+      {wireStart && (
+        <div className="absolute left-1/2 top-3 z-10 -translate-x-1/2 rounded-lg border bg-primary/10 px-3 py-1.5 text-xs text-primary backdrop-blur">
+          Click a pin to complete wire &middot; Esc to cancel
+        </div>
+      )}
+
+      {/* SVG Canvas */}
+      <svg
+        ref={svgRef}
+        className={`h-full w-full ${activeTool === "wire" ? "cursor-crosshair" : activeTool === "text" ? "cursor-text" : activeTool === "box_select" ? "cursor-crosshair" : "cursor-default"}`}
+        onMouseDown={handleMouseDown}
+        onClick={handleCanvasClick}
+        onMouseMove={handleMouseMove}
+        onMouseUp={handleMouseUp}
+        onMouseLeave={handleMouseUp}
+        onWheel={handleWheel}
+      >
+        {/* Grid pattern */}
+        <defs>
+          <pattern
+            id="grid"
+            width={20 * zoomLevel}
+            height={20 * zoomLevel}
+            patternUnits="userSpaceOnUse"
+            x={canvasOffset.x % (20 * zoomLevel)}
+            y={canvasOffset.y % (20 * zoomLevel)}
+          >
+            <circle cx={1} cy={1} r={0.5} className="fill-muted-foreground/20" />
+          </pattern>
+        </defs>
+        <rect width="100%" height="100%" fill="url(#grid)" />
+
+        <g transform={`translate(${canvasOffset.x}, ${canvasOffset.y}) scale(${zoomLevel})`}>
+          {/* Wires */}
+          {wires.map((wire) => (
+            <WireElement
+              key={wire.id}
+              wire={wire}
+              components={components}
+              isSelected={selectedIds.includes(wire.id)}
+              onMouseDown={(e) => {
+                if (activeTool === "select") {
+                  e.stopPropagation();
+                  select([wire.id]);
+                }
+              }}
+            />
+          ))}
+
+          {/* Wire preview while drawing */}
+          {wireStart && wirePreview && (
+            <line
+              x1={wireStart.pos.x}
+              y1={wireStart.pos.y}
+              x2={wirePreview.x}
+              y2={wirePreview.y}
+              className="stroke-primary/60"
+              strokeWidth={2}
+              strokeDasharray="4 2"
+            />
+          )}
+
+          {/* Components */}
+          {components.map((comp) => (
+            <ComponentElement
+              key={comp.id}
+              component={comp}
+              isSelected={selectedIds.includes(comp.id)}
+              showPins={activeTool === "wire"}
+              onMouseDown={(e) => handleComponentMouseDown(e, comp.id)}
+              isEditing={editingTextId === comp.id}
+              onEditStart={() => { select([comp.id]); setEditingTextId(comp.id); }}
+              onEditEnd={(newText) => {
+                updateComponent(comp.id, { properties: { ...comp.properties, text: newText } });
+                setEditingTextId(null);
+              }}
+              onResizeStart={(handle, e) => {
+                e.stopPropagation();
+                const w = Number(comp.properties.width) || 150;
+                const h = Number(comp.properties.height) || 36;
+                resizeRef.current = {
+                  id: comp.id,
+                  handle,
+                  startMouse: { x: e.clientX, y: e.clientY },
+                  startPos: { ...comp.position },
+                  startWidth: w,
+                  startHeight: h,
+                };
+              }}
+              onFontSizeChange={(delta) => {
+                const current = Number(comp.properties.fontSize) || 12;
+                const next = Math.min(48, Math.max(8, current + delta));
+                updateComponent(comp.id, { properties: { ...comp.properties, fontSize: next } });
+              }}
+              zoomLevel={zoomLevel}
+            />
+          ))}
+
+          {/* Box select rectangle */}
+          {boxSelectStart && boxSelectEnd && (
+            <rect
+              x={Math.min(boxSelectStart.x, boxSelectEnd.x)}
+              y={Math.min(boxSelectStart.y, boxSelectEnd.y)}
+              width={Math.abs(boxSelectEnd.x - boxSelectStart.x)}
+              height={Math.abs(boxSelectEnd.y - boxSelectStart.y)}
+              className="fill-primary/5 stroke-primary"
+              strokeWidth={1 / zoomLevel}
+              strokeDasharray={`${4 / zoomLevel}`}
+            />
+          )}
+        </g>
+      </svg>
+
+      {/* Inline text input */}
+      {textInput && (
+        <div
+          className="absolute z-20"
+          style={{ left: textInput.screenPos.x, top: textInput.screenPos.y }}
+        >
+          <input
+            autoFocus
+            type="text"
+            value={textValue}
+            onChange={(e) => setTextValue(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                commitTextInput();
+              } else if (e.key === "Escape") {
+                setTextInput(null);
+                setTextValue("");
+              }
+              e.stopPropagation();
+            }}
+            onBlur={commitTextInput}
+            placeholder="Type here..."
+            className="min-w-[120px] rounded border bg-background px-2 py-1 text-sm shadow-lg focus:outline-none focus:ring-1 focus:ring-primary"
+          />
+        </div>
+      )}
+
+      {/* Bottom toolbar */}
+      <div className="absolute bottom-4 left-1/2 z-10 -translate-x-1/2">
+        <div className="flex items-center gap-1 rounded-xl border bg-background/95 px-2 py-1.5 shadow-lg backdrop-blur">
+          {/* Tools */}
+          <ToolIconButton
+            active={activeTool === "select"}
+            onClick={() => { setActiveTool("select"); setWireStart(null); setWirePreview(null); }}
+            title="Select (V)"
+          >
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-3.5 w-3.5">
+              <path d="M3 2l2 12 3-4 5-1L3 2z" />
+            </svg>
+          </ToolIconButton>
+          <ToolIconButton
+            active={activeTool === "box_select"}
+            onClick={() => { setActiveTool("box_select"); setWireStart(null); setWirePreview(null); }}
+            title="Box Select (B)"
+          >
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-3.5 w-3.5">
+              <path d="M3 3h3M10 3h3M13 3v3M13 10v3M13 13h-3M6 13H3M3 13v-3M3 6V3" strokeLinecap="round" />
+            </svg>
+          </ToolIconButton>
+          <ToolIconButton
+            active={activeTool === "text"}
+            onClick={() => setActiveTool("text")}
+            title="Text (T)"
+          >
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-3.5 w-3.5">
+              <path d="M3 4h10M8 4v9M5.5 4v1M10.5 4v1" />
+            </svg>
+          </ToolIconButton>
+
+          <div className="mx-1.5 h-5 w-px bg-border" />
+
+          {/* Zoom */}
+          <ToolIconButton
+            active={false}
+            onClick={() => setZoomLevel(Math.max(0.25, zoomLevel - 0.25))}
+            title="Zoom out"
+          >
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-3.5 w-3.5">
+              <circle cx="7" cy="7" r="4.5" />
+              <path d="M5 7h4M10.5 10.5L14 14" />
+            </svg>
+          </ToolIconButton>
+          <span className="min-w-[36px] text-center text-[11px] text-muted-foreground tabular-nums">
+            {Math.round(zoomLevel * 100)}%
+          </span>
+          <ToolIconButton
+            active={false}
+            onClick={() => setZoomLevel(Math.min(4, zoomLevel + 0.25))}
+            title="Zoom in"
+          >
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-3.5 w-3.5">
+              <circle cx="7" cy="7" r="4.5" />
+              <path d="M5 7h4M7 5v4M10.5 10.5L14 14" />
+            </svg>
+          </ToolIconButton>
+
+          <div className="mx-1.5 h-5 w-px bg-border" />
+
+          {/* Simulate */}
+          <button
+            onClick={handleSimulate}
+            disabled={simStatus === "running" || components.length === 0}
+            className="rounded-lg px-2.5 py-1.5 text-xs font-medium bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            title="Run simulation"
+          >
+            {simStatus === "running" ? "Running..." : "Simulate"}
+          </button>
+
+          <div className="mx-1.5 h-5 w-px bg-border" />
+
+          {/* Command palette hint */}
+          <div className="flex items-center gap-1 px-1 text-[11px] text-muted-foreground">
+            <kbd className="rounded border bg-muted px-1 py-0.5 text-[10px] font-mono">{navigator?.platform?.includes("Mac") ? "\u2318" : "Ctrl"}</kbd>
+            <kbd className="rounded border bg-muted px-1 py-0.5 text-[10px] font-mono">K</kbd>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ToolIconButton({
+  active,
+  onClick,
+  title,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      title={title}
+      className={`flex h-7 w-7 items-center justify-center rounded-lg transition-colors ${
+        active
+          ? "bg-accent text-foreground"
+          : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function WireElement({
+  wire,
+  components,
+  isSelected,
+  onMouseDown,
+}: {
+  wire: Wire;
+  components: Component[];
+  isSelected: boolean;
+  onMouseDown: (e: React.MouseEvent) => void;
+}) {
+  const fromComp = components.find(
+    (c) => c.id === wire.fromComponent || c.label === wire.fromComponent
+  );
+  const toComp = components.find(
+    (c) => c.id === wire.toComponent || c.label === wire.toComponent
+  );
+
+  if (!fromComp || !toComp) return null;
+
+  // Use pin offsets to get actual endpoints
+  const fromPins = getPins(fromComp.type);
+  const toPins = getPins(toComp.type);
+  const fromPin = fromPins.find((p) => p.id === wire.fromPin) || fromPins[0];
+  const toPin = toPins.find((p) => p.id === wire.toPin) || toPins[0];
+
+  const startPos = fromPin
+    ? getPinWorldPos(fromComp, fromPin)
+    : fromComp.position;
+  const endPos = toPin
+    ? getPinWorldPos(toComp, toPin)
+    : toComp.position;
+
+  // Route wire with an L-shaped path
+  const midX = (startPos.x + endPos.x) / 2;
+  const path = `M${startPos.x},${startPos.y} L${midX},${startPos.y} L${midX},${endPos.y} L${endPos.x},${endPos.y}`;
+
+  return (
+    <g onMouseDown={onMouseDown} className="cursor-pointer">
+      {/* Hit area */}
+      <path
+        d={path}
+        fill="none"
+        stroke="transparent"
+        strokeWidth={10}
+      />
+      {/* Visible wire */}
+      <path
+        d={path}
+        fill="none"
+        className={isSelected ? "stroke-primary" : "stroke-foreground"}
+        strokeWidth={isSelected ? 2.5 : 2}
+      />
+      {/* Junction dots at endpoints */}
+      <circle cx={startPos.x} cy={startPos.y} r={2.5} className="fill-foreground" />
+      <circle cx={endPos.x} cy={endPos.y} r={2.5} className="fill-foreground" />
+    </g>
+  );
+}
+
+function ComponentElement({
+  component,
+  isSelected,
+  showPins,
+  onMouseDown,
+  isEditing,
+  onEditStart,
+  onEditEnd,
+  onResizeStart,
+  onFontSizeChange,
+  zoomLevel,
+}: {
+  component: Component;
+  isSelected: boolean;
+  showPins: boolean;
+  onMouseDown: (e: React.MouseEvent) => void;
+  isEditing?: boolean;
+  onEditStart?: () => void;
+  onEditEnd?: (text: string) => void;
+  onResizeStart?: (handle: string, e: React.MouseEvent) => void;
+  onFontSizeChange?: (delta: number) => void;
+  zoomLevel?: number;
+}) {
+  const pins = getPins(component.type);
+
+  if (component.type === "text_annotation") {
+    const w = Number(component.properties.width) || 150;
+    const h = Number(component.properties.height) || 36;
+    const fontSize = Number(component.properties.fontSize) || 12;
+    const text = String(component.properties.text || "");
+    const handleSize = 6;
+    const half = handleSize / 2;
+
+    const handles = [
+      { id: "nw", x: -half, y: -half },
+      { id: "n", x: w / 2 - half, y: -half },
+      { id: "ne", x: w - half, y: -half },
+      { id: "e", x: w - half, y: h / 2 - half },
+      { id: "se", x: w - half, y: h - half },
+      { id: "s", x: w / 2 - half, y: h - half },
+      { id: "sw", x: -half, y: h - half },
+      { id: "w", x: -half, y: h / 2 - half },
+    ];
+
+    const cursorMap: Record<string, string> = {
+      nw: "nwse-resize", se: "nwse-resize",
+      ne: "nesw-resize", sw: "nesw-resize",
+      n: "ns-resize", s: "ns-resize",
+      e: "ew-resize", w: "ew-resize",
+    };
+
+    return (
+      <g
+        transform={`translate(${component.position.x}, ${component.position.y})`}
+        onMouseDown={onMouseDown}
+        onDoubleClick={(e) => { e.stopPropagation(); onEditStart?.(); }}
+        className="cursor-move"
+      >
+        {/* Box background */}
+        <rect
+          width={w}
+          height={h}
+          rx={2}
+          className={isSelected ? "fill-primary/5 stroke-primary" : "fill-transparent stroke-transparent hover:stroke-border"}
+          strokeWidth={1}
+        />
+
+        {/* Text content */}
+        <foreignObject width={w} height={h}>
+          {isEditing ? (
+            <textarea
+              autoFocus
+              defaultValue={text}
+              onBlur={(e) => onEditEnd?.(e.currentTarget.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") onEditEnd?.(e.currentTarget.value);
+                e.stopPropagation();
+              }}
+              style={{ width: w, height: h, resize: "none", fontSize }}
+              className="bg-transparent text-foreground leading-tight p-1.5 focus:outline-none"
+            />
+          ) : (
+            <div
+              style={{ width: w, height: h, fontSize }}
+              className="text-foreground leading-tight p-1.5 whitespace-pre-wrap break-words overflow-hidden select-none"
+            >
+              {text}
+            </div>
+          )}
+        </foreignObject>
+
+        {/* Font size controls */}
+        {isSelected && !isEditing && (
+          <foreignObject x={0} y={-28} width={w} height={24}>
+            <div className="flex items-center gap-1" style={{ height: 24 }}>
+              <button
+                onMouseDown={(e) => { e.stopPropagation(); onFontSizeChange?.(-2); }}
+                className="flex h-5 w-5 items-center justify-center rounded bg-background border text-[10px] text-muted-foreground hover:text-foreground"
+              >
+                A&#x2212;
+              </button>
+              <span className="text-[10px] text-muted-foreground tabular-nums">{fontSize}px</span>
+              <button
+                onMouseDown={(e) => { e.stopPropagation(); onFontSizeChange?.(2); }}
+                className="flex h-5 w-5 items-center justify-center rounded bg-background border text-[10px] text-muted-foreground hover:text-foreground"
+              >
+                A+
+              </button>
+            </div>
+          </foreignObject>
+        )}
+
+        {/* Resize handles */}
+        {isSelected && !isEditing && handles.map((handle) => (
+          <rect
+            key={handle.id}
+            x={handle.x}
+            y={handle.y}
+            width={handleSize}
+            height={handleSize}
+            className="fill-primary stroke-background"
+            strokeWidth={1}
+            style={{ cursor: cursorMap[handle.id] }}
+            onMouseDown={(e) => onResizeStart?.(handle.id, e)}
+          />
+        ))}
+      </g>
+    );
+  }
+
+  return (
+    <g
+      transform={`translate(${component.position.x}, ${component.position.y}) rotate(${component.rotation})`}
+      onMouseDown={onMouseDown}
+      className="cursor-move"
+    >
+      {/* Component symbol */}
+      <ComponentSymbol type={component.type} isSelected={isSelected} />
+
+      {/* Label */}
+      <text
+        y={-28}
+        textAnchor="middle"
+        className="fill-muted-foreground text-[9px] select-none pointer-events-none"
+      >
+        {component.label}
+      </text>
+
+      {/* Value */}
+      {component.properties.value && (
+        <text
+          y={36}
+          textAnchor="middle"
+          className="fill-muted-foreground text-[9px] select-none pointer-events-none"
+        >
+          {String(component.properties.value)}
+        </text>
+      )}
+
+      {/* Pins (shown in wire mode) */}
+      {showPins &&
+        pins.map((pin) => (
+          <circle
+            key={pin.id}
+            cx={pin.offset.x}
+            cy={pin.offset.y}
+            r={4}
+            className="fill-primary/30 stroke-primary stroke-1 hover:fill-primary/60"
+          />
+        ))}
+    </g>
+  );
+}
+
+const COMPONENT_CATEGORY: Record<string, string> = {
+  voltage_source: "sources",
+  ac_source: "sources",
+  current_source: "sources",
+  battery: "sources",
+  resistor: "passive",
+  capacitor: "passive",
+  inductor: "passive",
+  potentiometer: "passive",
+  diode: "semiconductors",
+  led: "semiconductors",
+  zener: "semiconductors",
+  schottky: "semiconductors",
+  npn: "semiconductors",
+  pnp: "semiconductors",
+  mosfet_n: "semiconductors",
+  mosfet_p: "semiconductors",
+  opamp: "semiconductors",
+  ground: "connections",
+  switch: "connections",
+  push_button: "connections",
+};
+
+const CATEGORY_STROKE: Record<string, string> = {
+  sources: "stroke-red-400",
+  passive: "stroke-purple-400",
+  semiconductors: "stroke-blue-400",
+  connections: "stroke-gray-400",
+};
+
+const CATEGORY_FILL: Record<string, string> = {
+  sources: "fill-red-400",
+  passive: "fill-purple-400",
+  semiconductors: "fill-blue-400",
+  connections: "fill-gray-400",
+};
+
+function ComponentSymbol({ type, isSelected }: { type: string; isSelected: boolean }) {
+  const category = COMPONENT_CATEGORY[type] || "connections";
+  const strokeClass = isSelected ? "stroke-primary" : (CATEGORY_STROKE[category] || "stroke-foreground");
+  const fillClass = isSelected ? "fill-primary/10" : "fill-none";
+  const textFill = isSelected ? "fill-primary" : (CATEGORY_FILL[category] || "fill-foreground");
+  const sw = isSelected ? 2 : 1.5;
+
+  switch (type) {
+    case "resistor":
+    case "potentiometer":
+      return (
+        <g>
+          <path
+            d="M-30,0 L-20,0 L-17,-8 L-11,8 L-5,-8 L1,8 L7,-8 L13,8 L17,-8 L20,0 L30,0"
+            className={strokeClass}
+            fill="none"
+            strokeWidth={sw}
+          />
+          {type === "potentiometer" && (
+            <path d="M0,10 L0,2 L-3,5 M0,2 L3,5" className={strokeClass} fill="none" strokeWidth={sw} />
+          )}
+        </g>
+      );
+    case "capacitor":
+      return (
+        <g>
+          <line x1={-30} y1={0} x2={-4} y2={0} className={strokeClass} strokeWidth={sw} />
+          <line x1={-4} y1={-12} x2={-4} y2={12} className={strokeClass} strokeWidth={sw + 0.5} />
+          <line x1={4} y1={-12} x2={4} y2={12} className={strokeClass} strokeWidth={sw + 0.5} />
+          <line x1={4} y1={0} x2={30} y2={0} className={strokeClass} strokeWidth={sw} />
+        </g>
+      );
+    case "inductor":
+      return (
+        <g>
+          <path
+            d="M-30,0 L-20,0 C-20,-10 -12,-10 -12,0 C-12,-10 -4,-10 -4,0 C-4,-10 4,-10 4,0 C4,-10 12,-10 12,0 C12,-10 20,-10 20,0 L30,0"
+            className={strokeClass}
+            fill="none"
+            strokeWidth={sw}
+          />
+        </g>
+      );
+    case "voltage_source":
+    case "battery":
+      return (
+        <g>
+          <circle cx={0} cy={0} r={18} className={`${strokeClass} ${fillClass}`} strokeWidth={sw} />
+          <line x1={0} y1={-25} x2={0} y2={-18} className={strokeClass} strokeWidth={sw} />
+          <line x1={0} y1={18} x2={0} y2={25} className={strokeClass} strokeWidth={sw} />
+          <text y={-4} textAnchor="middle" className={`${textFill} text-[10px] select-none pointer-events-none`}>+</text>
+          <text y={10} textAnchor="middle" className={`${textFill} text-[10px] select-none pointer-events-none`}>-</text>
+        </g>
+      );
+    case "ac_source":
+      return (
+        <g>
+          <circle cx={0} cy={0} r={18} className={`${strokeClass} ${fillClass}`} strokeWidth={sw} />
+          <line x1={0} y1={-25} x2={0} y2={-18} className={strokeClass} strokeWidth={sw} />
+          <line x1={0} y1={18} x2={0} y2={25} className={strokeClass} strokeWidth={sw} />
+          <path d="M-8,0 C-6,-6 -2,-6 0,0 C2,6 6,6 8,0" className={strokeClass} fill="none" strokeWidth={sw} />
+        </g>
+      );
+    case "current_source":
+      return (
+        <g>
+          <circle cx={0} cy={0} r={18} className={`${strokeClass} ${fillClass}`} strokeWidth={sw} />
+          <line x1={0} y1={-25} x2={0} y2={-18} className={strokeClass} strokeWidth={sw} />
+          <line x1={0} y1={18} x2={0} y2={25} className={strokeClass} strokeWidth={sw} />
+          <line x1={0} y1={10} x2={0} y2={-10} className={strokeClass} strokeWidth={sw} />
+          <polygon points="0,-10 -4,-3 4,-3" className={textFill} />
+        </g>
+      );
+    case "diode":
+      return (
+        <g>
+          <line x1={-30} y1={0} x2={-8} y2={0} className={strokeClass} strokeWidth={sw} />
+          <polygon points="-8,-10 -8,10 8,0" className={`${strokeClass} ${fillClass}`} strokeWidth={sw} />
+          <line x1={8} y1={-10} x2={8} y2={10} className={strokeClass} strokeWidth={sw} />
+          <line x1={8} y1={0} x2={30} y2={0} className={strokeClass} strokeWidth={sw} />
+        </g>
+      );
+    case "led":
+      return (
+        <g>
+          <line x1={-30} y1={0} x2={-8} y2={0} className={strokeClass} strokeWidth={sw} />
+          <polygon points="-8,-10 -8,10 8,0" className={`${strokeClass} ${fillClass}`} strokeWidth={sw} />
+          <line x1={8} y1={-10} x2={8} y2={10} className={strokeClass} strokeWidth={sw} />
+          <line x1={8} y1={0} x2={30} y2={0} className={strokeClass} strokeWidth={sw} />
+          <path d="M4,-14 L10,-18 M8,-14 L10,-18 L6,-16" className={strokeClass} fill="none" strokeWidth={1} />
+          <path d="M8,-10 L14,-14 M12,-10 L14,-14 L10,-12" className={strokeClass} fill="none" strokeWidth={1} />
+        </g>
+      );
+    case "zener":
+      return (
+        <g>
+          <line x1={-30} y1={0} x2={-8} y2={0} className={strokeClass} strokeWidth={sw} />
+          <polygon points="-8,-10 -8,10 8,0" className={`${strokeClass} ${fillClass}`} strokeWidth={sw} />
+          <path d="M5,-10 L8,-10 L8,10 L11,10" className={strokeClass} fill="none" strokeWidth={sw} />
+          <line x1={8} y1={0} x2={30} y2={0} className={strokeClass} strokeWidth={sw} />
+        </g>
+      );
+    case "schottky":
+      return (
+        <g>
+          <line x1={-30} y1={0} x2={-8} y2={0} className={strokeClass} strokeWidth={sw} />
+          <polygon points="-8,-10 -8,10 8,0" className={`${strokeClass} ${fillClass}`} strokeWidth={sw} />
+          <path d="M5,-10 L8,-10 L8,10 L11,10 M5,-10 L5,-7 M11,10 L11,7" className={strokeClass} fill="none" strokeWidth={sw} />
+          <line x1={8} y1={0} x2={30} y2={0} className={strokeClass} strokeWidth={sw} />
+        </g>
+      );
+    case "npn":
+      return (
+        <g>
+          <line x1={-30} y1={0} x2={-5} y2={0} className={strokeClass} strokeWidth={sw} />
+          <line x1={-5} y1={-15} x2={-5} y2={15} className={strokeClass} strokeWidth={sw + 0.5} />
+          <line x1={-5} y1={-7} x2={15} y2={-25} className={strokeClass} strokeWidth={sw} />
+          <line x1={-5} y1={7} x2={15} y2={25} className={strokeClass} strokeWidth={sw} />
+          <polygon points="15,25 8,18 13,14" className={textFill} />
+        </g>
+      );
+    case "pnp":
+      return (
+        <g>
+          <line x1={-30} y1={0} x2={-5} y2={0} className={strokeClass} strokeWidth={sw} />
+          <line x1={-5} y1={-15} x2={-5} y2={15} className={strokeClass} strokeWidth={sw + 0.5} />
+          <line x1={-5} y1={7} x2={15} y2={25} className={strokeClass} strokeWidth={sw} />
+          <line x1={-5} y1={-7} x2={15} y2={-25} className={strokeClass} strokeWidth={sw} />
+          <polygon points="-5,-7 2,-1 -1,-10" className={textFill} />
+        </g>
+      );
+    case "mosfet_n":
+      return (
+        <g>
+          <line x1={-30} y1={0} x2={-8} y2={0} className={strokeClass} strokeWidth={sw} />
+          <line x1={-8} y1={-18} x2={-8} y2={18} className={strokeClass} strokeWidth={sw + 0.5} />
+          <line x1={-4} y1={-15} x2={-4} y2={-6} className={strokeClass} strokeWidth={sw} />
+          <line x1={-4} y1={-2} x2={-4} y2={7} className={strokeClass} strokeWidth={sw} />
+          <line x1={-4} y1={11} x2={-4} y2={18} className={strokeClass} strokeWidth={sw} />
+          <line x1={-4} y1={-10} x2={15} y2={-10} className={strokeClass} strokeWidth={sw} />
+          <line x1={15} y1={-10} x2={15} y2={-25} className={strokeClass} strokeWidth={sw} />
+          <line x1={-4} y1={14} x2={15} y2={14} className={strokeClass} strokeWidth={sw} />
+          <line x1={15} y1={14} x2={15} y2={25} className={strokeClass} strokeWidth={sw} />
+          <polygon points="-4,2 2,-1 2,5" className={textFill} />
+        </g>
+      );
+    case "mosfet_p":
+      return (
+        <g>
+          <line x1={-30} y1={0} x2={-8} y2={0} className={strokeClass} strokeWidth={sw} />
+          <line x1={-8} y1={-18} x2={-8} y2={18} className={strokeClass} strokeWidth={sw + 0.5} />
+          <line x1={-4} y1={-15} x2={-4} y2={-6} className={strokeClass} strokeWidth={sw} />
+          <line x1={-4} y1={-2} x2={-4} y2={7} className={strokeClass} strokeWidth={sw} />
+          <line x1={-4} y1={11} x2={-4} y2={18} className={strokeClass} strokeWidth={sw} />
+          <line x1={-4} y1={-10} x2={15} y2={-10} className={strokeClass} strokeWidth={sw} />
+          <line x1={15} y1={-10} x2={15} y2={-25} className={strokeClass} strokeWidth={sw} />
+          <line x1={-4} y1={14} x2={15} y2={14} className={strokeClass} strokeWidth={sw} />
+          <line x1={15} y1={14} x2={15} y2={25} className={strokeClass} strokeWidth={sw} />
+          <polygon points="2,2 -4,-1 -4,5" className={textFill} />
+          <circle cx={-6} cy={2} r={1.5} className={`${strokeClass} fill-none`} strokeWidth={1} />
+        </g>
+      );
+    case "opamp":
+      return (
+        <g>
+          <polygon points="-25,-22 -25,22 25,0" className={`${strokeClass} ${fillClass}`} strokeWidth={sw} />
+          <line x1={-30} y1={-15} x2={-25} y2={-15} className={strokeClass} strokeWidth={sw} />
+          <line x1={-30} y1={15} x2={-25} y2={15} className={strokeClass} strokeWidth={sw} />
+          <line x1={25} y1={0} x2={30} y2={0} className={strokeClass} strokeWidth={sw} />
+          <text x={-18} y={-12} className={`${textFill} text-[9px] select-none pointer-events-none`}>+</text>
+          <text x={-18} y={19} className={`${textFill} text-[9px] select-none pointer-events-none`}>-</text>
+        </g>
+      );
+    case "switch":
+      return (
+        <g>
+          <line x1={-30} y1={0} x2={-10} y2={0} className={strokeClass} strokeWidth={sw} />
+          <line x1={10} y1={0} x2={30} y2={0} className={strokeClass} strokeWidth={sw} />
+          <circle cx={-10} cy={0} r={3} className={`${strokeClass} fill-none`} strokeWidth={sw} />
+          <circle cx={10} cy={0} r={3} className={`${strokeClass} fill-none`} strokeWidth={sw} />
+          <line x1={-7} y1={0} x2={7} y2={0} className={strokeClass} strokeWidth={sw} />
+        </g>
+      );
+    case "push_button":
+      return (
+        <g>
+          <line x1={-30} y1={0} x2={-10} y2={0} className={strokeClass} strokeWidth={sw} />
+          <line x1={10} y1={0} x2={30} y2={0} className={strokeClass} strokeWidth={sw} />
+          <circle cx={-10} cy={0} r={3} className={`${strokeClass} fill-none`} strokeWidth={sw} />
+          <circle cx={10} cy={0} r={3} className={`${strokeClass} fill-none`} strokeWidth={sw} />
+          <line x1={-7} y1={-1} x2={9} y2={-8} className={strokeClass} strokeWidth={sw} />
+        </g>
+      );
+    case "ground":
+      return (
+        <g>
+          <line x1={0} y1={-20} x2={0} y2={0} className={strokeClass} strokeWidth={sw} />
+          <line x1={-14} y1={0} x2={14} y2={0} className={strokeClass} strokeWidth={sw} />
+          <line x1={-9} y1={5} x2={9} y2={5} className={strokeClass} strokeWidth={sw} />
+          <line x1={-4} y1={10} x2={4} y2={10} className={strokeClass} strokeWidth={sw} />
+        </g>
+      );
+    default:
+      return (
+        <g>
+          <rect
+            x={-25}
+            y={-18}
+            width={50}
+            height={36}
+            rx={3}
+            className={`${strokeClass} ${fillClass}`}
+            strokeWidth={sw}
+          />
+          <text
+            textAnchor="middle"
+            dominantBaseline="central"
+            className={`${textFill} text-[10px] font-mono select-none pointer-events-none`}
+          >
+            {type.slice(0, 3).toUpperCase()}
+          </text>
+        </g>
+      );
+  }
+}

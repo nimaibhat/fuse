@@ -1,0 +1,524 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  Panel,
+  Group as PanelGroup,
+  Separator as PanelResizeHandle,
+} from "react-resizable-panels";
+
+import { supabase } from "@/lib/supabase";
+import { useSchematicStore } from "@/stores/schematicStore";
+import { useSimulationStore } from "@/stores/simulationStore";
+import { useChatStore } from "@/stores/chatStore";
+import { useProjects, useProject, useAutoSave } from "@/hooks/useProject";
+import type { Project } from "@/types";
+
+import { ComponentsPanel } from "@/components/panels/ComponentsPanel";
+import { Canvas } from "@/components/canvas/Canvas";
+import { ChatPanel } from "@/components/panels/ChatPanel";
+import { WaveformPanel } from "@/components/panels/WaveformPanel";
+import { ExportMenu } from "@/components/designer/ExportMenu";
+import { CommandPalette } from "@/components/designer/CommandPalette";
+
+type Tab = "designer" | "projects";
+
+export default function DashboardPage() {
+  const router = useRouter();
+  const [activeTab, setActiveTab] = useState<Tab>("designer");
+  const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
+  const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [showUserMenu, setShowUserMenu] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data }) => {
+      setUserEmail(data.user?.email ?? null);
+    });
+  }, []);
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+    router.push("/");
+  };
+
+  const handleSelectProject = (id: string) => {
+    setActiveProjectId(id);
+    setActiveTab("designer");
+  };
+
+  const handleNewProject = (id: string) => {
+    setActiveProjectId(id);
+    setActiveTab("designer");
+  };
+
+  return (
+    <div className="flex h-screen flex-col overflow-hidden bg-background">
+      {/* Top nav */}
+      <header className="relative flex h-11 items-center border-b px-4">
+        <span className="text-sm font-semibold">Fuse</span>
+
+        <div className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-1">
+          <TabButton
+            active={activeTab === "designer"}
+            onClick={() => setActiveTab("designer")}
+          >
+            Designer
+          </TabButton>
+          <TabButton
+            active={activeTab === "projects"}
+            onClick={() => setActiveTab("projects")}
+          >
+            Projects
+          </TabButton>
+        </div>
+
+        <div className="ml-auto flex items-center gap-3">
+          {activeTab === "designer" && activeProjectId && (
+            <DesignerActions projectId={activeProjectId} />
+          )}
+
+          {activeTab === "designer" && activeProjectId && (
+            <span className="text-[11px] text-muted-foreground">
+              {isSaving ? "Saving..." : "Saved"}
+            </span>
+          )}
+
+          {/* User menu */}
+          <div className="relative">
+            <button
+              onClick={() => setShowUserMenu(!showUserMenu)}
+              className="flex h-7 w-7 items-center justify-center rounded-full bg-primary text-primary-foreground text-xs font-medium hover:opacity-80 transition-opacity"
+              title={userEmail || "User"}
+            >
+              {userEmail ? userEmail[0].toUpperCase() : "?"}
+            </button>
+
+            {showUserMenu && (
+              <>
+                <div className="fixed inset-0 z-40" onClick={() => setShowUserMenu(false)} />
+                <div className="absolute right-0 top-full mt-1 z-50 w-48 rounded-lg border bg-background p-1 shadow-lg">
+                  {userEmail && (
+                    <div className="px-2 py-1.5 text-xs text-muted-foreground truncate">
+                      {userEmail}
+                    </div>
+                  )}
+                  <button
+                    onClick={handleLogout}
+                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm text-foreground hover:bg-accent transition-colors"
+                  >
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-3.5 w-3.5">
+                      <path d="M6 2H3.5A1.5 1.5 0 002 3.5v9A1.5 1.5 0 003.5 14H6M10 11.5L13.5 8 10 4.5M5.5 8h8" />
+                    </svg>
+                    Log out
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* Content */}
+      <div className="flex-1 overflow-hidden">
+        {activeTab === "projects" && (
+          <ProjectsView
+            onSelect={handleSelectProject}
+            onNew={handleNewProject}
+            activeProjectId={activeProjectId}
+          />
+        )}
+        {activeTab === "designer" && activeProjectId && (
+          <DesignerView projectId={activeProjectId} onSavingChange={setIsSaving} />
+        )}
+        {activeTab === "designer" && !activeProjectId && (
+          <div className="flex h-full items-center justify-center">
+            <div className="text-center">
+              <p className="text-sm text-muted-foreground">No project selected</p>
+              <button
+                onClick={() => setActiveTab("projects")}
+                className="mt-2 text-sm text-primary hover:underline"
+              >
+                Open a project
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// --- Tab Button ---
+
+function TabButton({
+  active,
+  onClick,
+  disabled,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  disabled?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+        active
+          ? "bg-accent text-foreground"
+          : "text-muted-foreground hover:text-foreground hover:bg-accent/50"
+      } disabled:opacity-40 disabled:cursor-not-allowed`}
+    >
+      {children}
+    </button>
+  );
+}
+
+// --- Designer Actions (header right side) ---
+
+function DesignerActions({ projectId }: { projectId: string }) {
+  const { project } = useProject(projectId);
+
+  if (!project) return null;
+
+  return (
+    <div className="flex items-center gap-2">
+      <span className="text-xs text-muted-foreground truncate max-w-[200px]">
+        {project.name}
+      </span>
+      <ExportMenu projectName={project.name} />
+    </div>
+  );
+}
+
+// --- Designer View ---
+
+function DesignerView({ projectId, onSavingChange }: { projectId: string; onSavingChange?: (saving: boolean) => void }) {
+  const { project, loading, error } = useProject(projectId);
+  const [waveformOpen, setWaveformOpen] = useState(false);
+
+  const fromJSON = useSchematicStore((s) => s.fromJSON);
+  const components = useSchematicStore((s) => s.components);
+  const wires = useSchematicStore((s) => s.wires);
+  const canvasOffset = useSchematicStore((s) => s.canvasOffset);
+  const zoomLevel = useSchematicStore((s) => s.zoomLevel);
+  const simStatus = useSimulationStore((s) => s.status);
+
+  const schematicData = useMemo(
+    () => ({ components, wires, metadata: { canvasOffset, zoomLevel } }),
+    [components, wires, canvasOffset, zoomLevel]
+  );
+
+  const { saving } = useAutoSave(projectId, schematicData);
+
+  useEffect(() => {
+    onSavingChange?.(saving);
+  }, [saving, onSavingChange]);
+
+  useEffect(() => {
+    if (!project) return;
+    fromJSON(project.schematic_data);
+    useChatStore.getState().setProjectId(project.id);
+  }, [project, fromJSON]);
+
+  useEffect(() => {
+    if (simStatus === "completed") setWaveformOpen(true);
+  }, [simStatus]);
+
+  if (loading) {
+    return (
+      <div className="flex h-full items-center justify-center">
+        <div className="text-sm text-muted-foreground">Loading project...</div>
+      </div>
+    );
+  }
+
+  if (error || !project) {
+    return (
+      <div className="flex h-full items-center justify-center">
+        <div className="text-sm text-destructive">{error || "Project not found"}</div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative h-full">
+      <CommandPalette
+        onToggleWaveform={() => setWaveformOpen((v) => !v)}
+        projectName={project.name}
+      />
+
+      <PanelGroup orientation="vertical">
+        <Panel id="main" defaultSize={waveformOpen ? "70%" : "100%"} minSize="40%">
+          <PanelGroup orientation="horizontal">
+            <Panel id="components" defaultSize="15%" minSize="10%" maxSize="25%">
+              <ComponentsPanel />
+            </Panel>
+
+            <PanelResizeHandle className="w-1 bg-border hover:bg-primary/20 transition-colors" />
+
+            <Panel id="canvas" defaultSize="60%" minSize="30%">
+              <Canvas />
+            </Panel>
+
+            <PanelResizeHandle className="w-1 bg-border hover:bg-primary/20 transition-colors" />
+
+            <Panel id="chat" defaultSize="25%" minSize="15%" maxSize="40%">
+              <ChatPanel />
+            </Panel>
+          </PanelGroup>
+        </Panel>
+
+        {waveformOpen && (
+          <>
+            <PanelResizeHandle className="h-1 bg-border hover:bg-primary/20 transition-colors" />
+            <Panel id="waveform" defaultSize="30%" minSize="15%" maxSize="50%">
+              <WaveformPanel onClose={() => setWaveformOpen(false)} />
+            </Panel>
+          </>
+        )}
+      </PanelGroup>
+    </div>
+  );
+}
+
+// --- Projects View ---
+
+function ProjectsView({
+  onSelect,
+  onNew,
+  activeProjectId,
+}: {
+  onSelect: (id: string) => void;
+  onNew: (id: string) => void;
+  activeProjectId: string | null;
+}) {
+  const { projects, loading, error, create, remove } = useProjects();
+  const [showCreate, setShowCreate] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Project | null>(null);
+
+  const handleCreate = async (name: string) => {
+    const project = await create(name);
+    if (project) onNew(project.id);
+  };
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    await remove(deleteTarget.id);
+    setDeleteTarget(null);
+  };
+
+  return (
+    <div className="h-full overflow-y-auto">
+      <div className="mx-auto max-w-5xl px-6 py-8">
+        <div className="mb-6 flex items-center justify-between">
+          <h2 className="text-sm font-medium text-muted-foreground">Your Projects</h2>
+          <button
+            onClick={() => setShowCreate(true)}
+            className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
+          >
+            New Project
+          </button>
+        </div>
+
+        {loading && (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className="h-32 animate-pulse rounded-lg border bg-muted/30" />
+            ))}
+          </div>
+        )}
+
+        {error && (
+          <div className="rounded-lg border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+            {error}
+          </div>
+        )}
+
+        {!loading && !error && projects.length === 0 && (
+          <div className="flex flex-col items-center justify-center rounded-lg border border-dashed py-16">
+            <p className="text-sm text-muted-foreground">No projects yet</p>
+            <button
+              onClick={() => setShowCreate(true)}
+              className="mt-3 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
+            >
+              Create your first project
+            </button>
+          </div>
+        )}
+
+        {!loading && projects.length > 0 && (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {projects.map((project) => (
+              <ProjectCard
+                key={project.id}
+                project={project}
+                isActive={project.id === activeProjectId}
+                onClick={() => onSelect(project.id)}
+                onDelete={() => setDeleteTarget(project)}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+
+      {showCreate && (
+        <CreateDialog onClose={() => setShowCreate(false)} onCreate={handleCreate} />
+      )}
+      {deleteTarget && (
+        <DeleteDialog
+          project={deleteTarget}
+          onClose={() => setDeleteTarget(null)}
+          onConfirm={handleDelete}
+        />
+      )}
+    </div>
+  );
+}
+
+// --- Project Card ---
+
+function ProjectCard({
+  project,
+  isActive,
+  onClick,
+  onDelete,
+}: {
+  project: Project;
+  isActive: boolean;
+  onClick: () => void;
+  onDelete: () => void;
+}) {
+  const componentCount = project.schematic_data?.components?.length ?? 0;
+  const wireCount = project.schematic_data?.wires?.length ?? 0;
+
+  return (
+    <div
+      onClick={onClick}
+      className={`group relative flex cursor-pointer flex-col rounded-lg border p-4 transition-colors hover:border-primary/50 hover:bg-accent/30 ${
+        isActive ? "border-primary/50 bg-accent/20" : "bg-card"
+      }`}
+    >
+      <div className="mb-2 flex h-16 items-center justify-center rounded-md bg-muted/50">
+        {componentCount > 0 ? (
+          <span className="text-[11px] text-muted-foreground">
+            {componentCount} component{componentCount !== 1 ? "s" : ""}
+            {wireCount > 0 && `, ${wireCount} wire${wireCount !== 1 ? "s" : ""}`}
+          </span>
+        ) : (
+          <span className="text-[11px] text-muted-foreground">Empty</span>
+        )}
+      </div>
+
+      <h3 className="truncate text-sm font-medium">{project.name}</h3>
+      {project.description && (
+        <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{project.description}</p>
+      )}
+
+      <span className="mt-2 text-[10px] text-muted-foreground">
+        {formatRelativeTime(project.updated_at)}
+      </span>
+
+      <button
+        onClick={(e) => { e.stopPropagation(); onDelete(); }}
+        className="absolute right-2 top-2 rounded-md p-1 text-muted-foreground opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100"
+      >
+        <svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5">
+          <path d="M2.5 4h9M5 4V2.5h4V4M3.5 4l.5 7.5h6l.5-7.5" />
+        </svg>
+      </button>
+    </div>
+  );
+}
+
+// --- Dialogs ---
+
+function CreateDialog({ onClose, onCreate }: { onClose: () => void; onCreate: (name: string) => void }) {
+  const [name, setName] = useState("");
+  const [creating, setCreating] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) return;
+    setCreating(true);
+    try { await onCreate(name.trim()); }
+    finally { setCreating(false); }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center">
+      <div className="absolute inset-0 bg-black/50" onClick={onClose} />
+      <div className="relative w-full max-w-sm rounded-lg border bg-background p-6 shadow-lg">
+        <h3 className="text-base font-semibold">New Project</h3>
+        <p className="mt-1 text-sm text-muted-foreground">Give your circuit project a name.</p>
+        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+          <input
+            autoFocus
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="My Circuit"
+            className="w-full rounded-md border bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+          />
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={onClose} className="rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-accent transition-colors">
+              Cancel
+            </button>
+            <button type="submit" disabled={!name.trim() || creating} className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50 transition-colors">
+              {creating ? "Creating..." : "Create"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function DeleteDialog({ project, onClose, onConfirm }: { project: Project; onClose: () => void; onConfirm: () => void }) {
+  const [deleting, setDeleting] = useState(false);
+
+  const handleConfirm = async () => {
+    setDeleting(true);
+    try { await onConfirm(); }
+    finally { setDeleting(false); }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center">
+      <div className="absolute inset-0 bg-black/50" onClick={onClose} />
+      <div className="relative w-full max-w-sm rounded-lg border bg-background p-6 shadow-lg">
+        <h3 className="text-base font-semibold">Delete Project</h3>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Delete <span className="font-medium text-foreground">{project.name}</span>? This cannot be undone.
+        </p>
+        <div className="mt-5 flex justify-end gap-2">
+          <button onClick={onClose} className="rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-accent transition-colors">
+            Cancel
+          </button>
+          <button onClick={handleConfirm} disabled={deleting} className="rounded-md bg-destructive px-3 py-1.5 text-sm font-medium text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50 transition-colors">
+            {deleting ? "Deleting..." : "Delete"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// --- Helpers ---
+
+function formatRelativeTime(iso: string): string {
+  const diffMs = Date.now() - new Date(iso).getTime();
+  const sec = Math.floor(diffMs / 1000);
+  if (sec < 60) return "just now";
+  const min = Math.floor(sec / 60);
+  if (min < 60) return `${min}m ago`;
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return `${hr}h ago`;
+  const day = Math.floor(hr / 24);
+  if (day < 7) return `${day}d ago`;
+  return new Date(iso).toLocaleDateString();
+}

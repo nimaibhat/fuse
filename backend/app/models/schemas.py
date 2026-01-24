@@ -1,0 +1,145 @@
+from typing import Any, Dict, List, Literal, Optional
+
+from pydantic import BaseModel
+
+
+# --- Schematic Models ---
+
+
+class Position(BaseModel):
+    x: float
+    y: float
+
+
+class Component(BaseModel):
+    id: str
+    type: str
+    position: Position
+    rotation: int = 0
+    properties: dict = {}
+    label: Optional[str] = None
+
+
+class Wire(BaseModel):
+    id: str
+    points: List[Position]
+    fromComponent: Optional[str] = None
+    fromPin: Optional[str] = None
+    toComponent: Optional[str] = None
+    toPin: Optional[str] = None
+
+
+class SchematicData(BaseModel):
+    components: List[Component]
+    wires: List[Wire]
+    metadata: dict = {}
+
+
+# --- Simulation Models ---
+
+
+class SimulateRequest(BaseModel):
+    schematic: SchematicData
+    analysis: Literal["transient", "dc", "ac"] = "transient"
+    params: dict = {}  # e.g., {"stop_time": "10ms", "step": "1us"}
+
+
+class SimulationResults(BaseModel):
+    time: List[float]
+    signals: Dict[str, List[float]]
+
+
+class SimulateResponse(BaseModel):
+    status: Literal["completed", "error"]
+    netlist: Optional[str] = None
+    results: Optional[SimulationResults] = None
+    measurements: Optional[Dict[str, float]] = None
+    error: Optional[str] = None
+
+
+# --- Chat Models ---
+
+
+class ChatMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str
+
+
+class ChatRequest(BaseModel):
+    message: str
+    schematic: SchematicData
+    history: List[ChatMessage] = []
+    project_id: Optional[str] = None
+
+
+class ToolCall(BaseModel):
+    name: str
+    arguments: dict
+    result: Optional[Any] = None
+
+
+class SchematicUpdate(BaseModel):
+    action: Literal[
+        "add_component",
+        "update_component",
+        "remove_component",
+        "add_wire",
+        "remove_wire",
+        "clear",
+    ]
+    data: dict
+
+
+class ChatResponseChunk(BaseModel):
+    type: Literal[
+        "content",
+        "tool_call",
+        "schematic_update",
+        "simulation_result",
+        "done",
+        "error",
+    ]
+    content: Optional[str] = None
+    tool_call: Optional[ToolCall] = None
+    schematic_update: Optional[SchematicUpdate] = None
+    simulation_result: Optional[SimulateResponse] = None
+    error: Optional[str] = None
+
+
+# --- Netlist Models ---
+
+
+class NetlistRequest(BaseModel):
+    schematic: SchematicData
+    analysis: Literal["transient", "dc", "ac"] = "transient"
+    params: dict = {}
+
+
+class NetlistResponse(BaseModel):
+    netlist: str
+    warnings: List[str] = []
+    errors: List[str] = []
+
+
+# --- Measurement Models ---
+
+
+class MeasureRequest(BaseModel):
+    results: SimulationResults
+    measurements: List[
+        Literal[
+            "dc_value",
+            "ripple",
+            "rise_time",
+            "fall_time",
+            "overshoot",
+            "frequency",
+            "min",
+            "max",
+        ]
+    ]
+    signal: str
+
+
+class MeasureResponse(BaseModel):
+    measurements: Dict[str, float]

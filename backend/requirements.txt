@@ -1,0 +1,7 @@
+fastapi
+uvicorn[standard]
+pydantic
+anthropic
+numpy
+python-dotenv
+sse-starlette
