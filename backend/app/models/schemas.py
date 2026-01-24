@@ -86,6 +86,7 @@ class SchematicUpdate(BaseModel):
         "add_wire",
         "remove_wire",
         "clear",
+        "batch_update_positions",
     ]
     data: dict
 
