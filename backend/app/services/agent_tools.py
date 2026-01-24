@@ -1,4 +1,4 @@
-from typing import Any, Optional
+from typing import Any, List
 import uuid
 
 from app.models.schemas import SchematicUpdate
@@ -210,17 +210,28 @@ AGENT_TOOLS = [
             "required": ["code"],
         },
     },
+    {
+        "name": "auto_layout",
+        "description": "Automatically arrange all components in the schematic for optimal readability. "
+        "Places sources on the left, grounds at the bottom, and arranges components "
+        "following signal flow left-to-right with proper spacing. "
+        "Call this after adding all components and wires.",
+        "input_schema": {
+            "type": "object",
+            "properties": {},
+        },
+    },
 ]
 
 
-def tool_call_to_schematic_update(
+def tool_call_to_schematic_updates(
     tool_name: str, tool_args: dict, result: Any = None
-) -> Optional[SchematicUpdate]:
-    """Convert a tool call into a SchematicUpdate for the frontend."""
+) -> List[SchematicUpdate]:
+    """Convert a tool call into SchematicUpdate(s) for the frontend."""
 
     if tool_name == "add_component":
         component_id = str(uuid.uuid4())
-        return SchematicUpdate(
+        return [SchematicUpdate(
             action="add_component",
             data={
                 "id": component_id,
@@ -230,10 +241,10 @@ def tool_call_to_schematic_update(
                 "properties": tool_args.get("properties", {}),
                 "label": tool_args.get("label"),
             },
-        )
+        )]
 
     elif tool_name == "update_component":
-        return SchematicUpdate(
+        return [SchematicUpdate(
             action="update_component",
             data={
                 "id": tool_args["component_id"],
@@ -242,17 +253,17 @@ def tool_call_to_schematic_update(
                 "position": tool_args.get("position"),
                 "rotation": tool_args.get("rotation"),
             },
-        )
+        )]
 
     elif tool_name == "remove_component":
-        return SchematicUpdate(
+        return [SchematicUpdate(
             action="remove_component",
             data={"id": tool_args["component_id"]},
-        )
+        )]
 
     elif tool_name == "connect":
         wire_id = str(uuid.uuid4())
-        return SchematicUpdate(
+        return [SchematicUpdate(
             action="add_wire",
             data={
                 "id": wire_id,
@@ -261,19 +272,20 @@ def tool_call_to_schematic_update(
                 "toComponent": tool_args["to_component"],
                 "toPin": tool_args["to_pin"],
             },
-        )
+        )]
 
     elif tool_name == "remove_wire":
-        return SchematicUpdate(
+        return [SchematicUpdate(
             action="remove_wire",
             data={"id": tool_args["wire_id"]},
-        )
+        )]
 
     elif tool_name == "clear_schematic":
-        return SchematicUpdate(
+        return [SchematicUpdate(
             action="clear",
             data={},
-        )
+        )]
 
-    # run_simulation and measure don't produce schematic updates
-    return None
+    # run_simulation, measure, and auto_layout don't produce updates here
+    # (auto_layout is handled in _execute_tool with the layout result)
+    return []

@@ -17,7 +17,8 @@ from app.models.schemas import (
     Wire,
     Position,
 )
-from app.services.agent_tools import AGENT_TOOLS, tool_call_to_schematic_update
+from app.services.agent_tools import AGENT_TOOLS, tool_call_to_schematic_updates
+from app.services.layout import auto_layout
 from app.services.simulation import simulate_schematic
 from app.services.compiler import compile_arduino
 from app.services.cosim_bridge import run_cosimulation
@@ -77,7 +78,7 @@ Arduino functions available: pinMode, digitalWrite, digitalRead, analogRead, ana
 - Consider practical constraints (availability, cost, tolerances)
 - Warn about potential issues (thermal, EMI, stability, etc.)
 - When simulation shows problems, explain what's wrong and why your fix will help
-- Place components with enough spacing (at least 100px apart) so the schematic is readable
+- After adding all components and connecting them with wires, call auto_layout to arrange the schematic cleanly
 - Always include a ground component and connect it appropriately
 - Label components clearly (R1, R2, C1, V_in, etc.)
 - For MCU circuits, generate and test firmware as part of the design process
@@ -214,7 +215,7 @@ Arduino functions available: pinMode, digitalWrite, digitalRead, analogRead, ana
             tool_result_blocks: list = []
 
             for tool_use in tool_uses:
-                result, schematic_update, sim_response = await self._execute_tool(
+                result, schematic_updates, sim_response = await self._execute_tool(
                     tool_use["name"],
                     tool_use["input"],
                     current_schematic,
@@ -237,11 +238,11 @@ Arduino functions available: pinMode, digitalWrite, digitalRead, analogRead, ana
                     ),
                 )
 
-                # Yield schematic update if applicable
-                if schematic_update:
+                # Yield schematic updates if applicable
+                for update in schematic_updates:
                     yield ChatResponseChunk(
                         type="schematic_update",
-                        schematic_update=schematic_update,
+                        schematic_update=update,
                     )
 
                 # Yield simulation result if applicable
@@ -260,14 +261,14 @@ Arduino functions available: pinMode, digitalWrite, digitalRead, analogRead, ana
         tool_args: dict,
         schematic: SchematicData,
         sim_results: Optional[SimulationResults],
-    ) -> Tuple[Any, Optional[SchematicUpdate], Optional[SimulateResponse]]:
-        """Execute a tool and return (result, schematic_update, sim_response)."""
+    ) -> Tuple[Any, List[SchematicUpdate], Optional[SimulateResponse]]:
+        """Execute a tool and return (result, schematic_updates, sim_response)."""
 
-        schematic_update = tool_call_to_schematic_update(tool_name, tool_args)
+        schematic_updates = tool_call_to_schematic_updates(tool_name, tool_args)
         sim_response: Optional[SimulateResponse] = None
 
         if tool_name == "add_component":
-            comp_id = schematic_update.data["id"] if schematic_update else str(uuid.uuid4())
+            comp_id = schematic_updates[0].data["id"] if schematic_updates else str(uuid.uuid4())
             new_component = Component(
                 id=comp_id,
                 type=tool_args["component_type"],
@@ -294,7 +295,7 @@ Arduino functions available: pinMode, digitalWrite, digitalRead, analogRead, ana
                 result = {"success": True, "component_id": comp_id}
             else:
                 result = {"success": False, "error": f"Component '{comp_id}' not found"}
-                schematic_update = None
+                schematic_updates = []
 
         elif tool_name == "remove_component":
             comp_id = tool_args["component_id"]
@@ -311,10 +312,10 @@ Arduino functions available: pinMode, digitalWrite, digitalRead, analogRead, ana
                 result = {"success": True, "removed": comp_id}
             else:
                 result = {"success": False, "error": f"Component '{comp_id}' not found"}
-                schematic_update = None
+                schematic_updates = []
 
         elif tool_name == "connect":
-            wire_id = schematic_update.data["id"] if schematic_update else str(uuid.uuid4())
+            wire_id = schematic_updates[0].data["id"] if schematic_updates else str(uuid.uuid4())
             new_wire = Wire(
                 id=wire_id,
                 points=[],
@@ -334,7 +335,7 @@ Arduino functions available: pinMode, digitalWrite, digitalRead, analogRead, ana
                 result = {"success": True, "removed": wire_id}
             else:
                 result = {"success": False, "error": f"Wire '{wire_id}' not found"}
-                schematic_update = None
+                schematic_updates = []
 
         elif tool_name == "run_simulation":
             analysis = tool_args.get("analysis", "transient")
@@ -413,11 +414,29 @@ Arduino functions available: pinMode, digitalWrite, digitalRead, analogRead, ana
             schematic.wires = []
             result = {"success": True, "message": "Schematic cleared"}
 
+        elif tool_name == "auto_layout":
+            new_schematic = auto_layout(schematic)
+            # Build batch update with all new positions/rotations
+            updates_list = []
+            for new_comp in new_schematic.components:
+                updates_list.append({
+                    "id": new_comp.id,
+                    "position": {"x": new_comp.position.x, "y": new_comp.position.y},
+                    "rotation": new_comp.rotation,
+                })
+            schematic_updates = [SchematicUpdate(
+                action="batch_update_positions",
+                data={"updates": updates_list},
+            )]
+            # Apply to local schematic state
+            schematic.components = new_schematic.components
+            result = {"success": True, "components_repositioned": len(updates_list)}
+
         else:
             result = {"success": False, "error": f"Unknown tool: {tool_name}"}
-            schematic_update = None
+            schematic_updates = []
 
-        return result, schematic_update, sim_response
+        return result, schematic_updates, sim_response
 
     def _find_component(self, schematic: SchematicData, identifier: str) -> Optional[Component]:
         """Find a component by ID or label."""

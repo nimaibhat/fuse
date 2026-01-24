@@ -391,34 +391,35 @@ export function Canvas() {
     dragRef.current = null;
   };
 
-  // Use native wheel listener with { passive: false } so preventDefault works
+  // Attach wheel handler as a non-passive native listener so preventDefault works.
+  // React's onWheel uses passive listeners by default, which prevents preventDefault
+  // from blocking the browser's native page zoom (Ctrl+Wheel).
   useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
+    const svgEl = svgRef.current;
+    if (!svgEl) return;
 
     const handleWheel = (e: WheelEvent) => {
       e.preventDefault();
-      const rect = svgRef.current?.getBoundingClientRect();
-      if (!rect) return;
+      const rect = svgEl.getBoundingClientRect();
 
       const delta = e.deltaY > 0 ? 0.9 : 1.1;
-      const zoom = useSchematicStore.getState().zoomLevel;
-      const offset = useSchematicStore.getState().canvasOffset;
-      const newZoom = Math.min(3, Math.max(0.25, zoom * delta));
+      const newZoom = Math.min(3, Math.max(0.25, zoomLevel * delta));
 
+      // Mouse position relative to SVG element
       const mouseX = e.clientX - rect.left;
       const mouseY = e.clientY - rect.top;
 
-      const newOffsetX = mouseX - ((mouseX - offset.x) / zoom) * newZoom;
-      const newOffsetY = mouseY - ((mouseY - offset.y) / zoom) * newZoom;
+      // Adjust offset so the point under the cursor stays fixed
+      const newOffsetX = mouseX - ((mouseX - canvasOffset.x) / zoomLevel) * newZoom;
+      const newOffsetY = mouseY - ((mouseY - canvasOffset.y) / zoomLevel) * newZoom;
 
-      useSchematicStore.getState().setCanvasOffset({ x: newOffsetX, y: newOffsetY });
-      useSchematicStore.getState().setZoomLevel(newZoom);
+      setCanvasOffset({ x: newOffsetX, y: newOffsetY });
+      setZoomLevel(newZoom);
     };
 
-    el.addEventListener("wheel", handleWheel, { passive: false });
-    return () => el.removeEventListener("wheel", handleWheel);
-  }, []);
+    svgEl.addEventListener("wheel", handleWheel, { passive: false });
+    return () => svgEl.removeEventListener("wheel", handleWheel);
+  }, [zoomLevel, canvasOffset, setCanvasOffset, setZoomLevel]);
 
   const handleDragOver = (e: React.DragEvent) => {
     if (e.dataTransfer.types.includes("application/fuse-component")) {
@@ -776,6 +777,118 @@ function ToolIconButton({
   );
 }
 
+// --- Wire routing helpers ---
+
+const COMP_HALF_W = 30; // half of component body width
+const COMP_HALF_H = 20; // half of component body height
+const ROUTE_PAD = 15;   // padding around components for wire clearance
+
+function segmentHitsComponent(
+  p1: Position,
+  p2: Position,
+  comp: Component
+): boolean {
+  const left = comp.position.x - COMP_HALF_W - ROUTE_PAD;
+  const right = comp.position.x + COMP_HALF_W + ROUTE_PAD;
+  const top = comp.position.y - COMP_HALF_H - ROUTE_PAD;
+  const bottom = comp.position.y + COMP_HALF_H + ROUTE_PAD;
+
+  // Horizontal segment
+  if (Math.abs(p1.y - p2.y) < 1) {
+    const minX = Math.min(p1.x, p2.x);
+    const maxX = Math.max(p1.x, p2.x);
+    return p1.y >= top && p1.y <= bottom && maxX >= left && minX <= right;
+  }
+
+  // Vertical segment
+  if (Math.abs(p1.x - p2.x) < 1) {
+    const minY = Math.min(p1.y, p2.y);
+    const maxY = Math.max(p1.y, p2.y);
+    return p1.x >= left && p1.x <= right && maxY >= top && minY <= bottom;
+  }
+
+  return false;
+}
+
+function computeWirePath(
+  start: Position,
+  end: Position,
+  fromComp: Component,
+  toComp: Component,
+  allComponents: Component[]
+): string {
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+
+  // Straight horizontal line
+  if (Math.abs(dy) < 1) {
+    return `M${start.x},${start.y} L${end.x},${end.y}`;
+  }
+
+  // Straight vertical line
+  if (Math.abs(dx) < 1) {
+    return `M${start.x},${start.y} L${end.x},${end.y}`;
+  }
+
+  // Obstacles: all components except source and destination
+  const obstacles = allComponents.filter(
+    (c) => c.id !== fromComp.id && c.id !== toComp.id
+  );
+
+  // Strategy 1: Horizontal-first L-shape (go horizontal to end.x, then vertical)
+  const hFirstMid: Position = { x: end.x, y: start.y };
+  const hFirstClear = !obstacles.some(
+    (c) =>
+      segmentHitsComponent(start, hFirstMid, c) ||
+      segmentHitsComponent(hFirstMid, end, c)
+  );
+  if (hFirstClear) {
+    return `M${start.x},${start.y} L${end.x},${start.y} L${end.x},${end.y}`;
+  }
+
+  // Strategy 2: Vertical-first L-shape (go vertical to end.y, then horizontal)
+  const vFirstMid: Position = { x: start.x, y: end.y };
+  const vFirstClear = !obstacles.some(
+    (c) =>
+      segmentHitsComponent(start, vFirstMid, c) ||
+      segmentHitsComponent(vFirstMid, end, c)
+  );
+  if (vFirstClear) {
+    return `M${start.x},${start.y} L${start.x},${end.y} L${end.x},${end.y}`;
+  }
+
+  // Strategy 3: Z-shape - find a clear vertical channel
+  const midXBase = (start.x + end.x) / 2;
+  const isMidClear = (mx: number) =>
+    !obstacles.some(
+      (c) =>
+        segmentHitsComponent(start, { x: mx, y: start.y }, c) ||
+        segmentHitsComponent({ x: mx, y: start.y }, { x: mx, y: end.y }, c) ||
+        segmentHitsComponent({ x: mx, y: end.y }, end, c)
+    );
+
+  if (isMidClear(midXBase)) {
+    return `M${start.x},${start.y} L${midXBase},${start.y} L${midXBase},${end.y} L${end.x},${end.y}`;
+  }
+
+  // Search outward from midpoint in 20px (grid) increments
+  for (let offset = 20; offset < 300; offset += 20) {
+    const leftCandidate = midXBase - offset;
+    if (isMidClear(leftCandidate)) {
+      return `M${start.x},${start.y} L${leftCandidate},${start.y} L${leftCandidate},${end.y} L${end.x},${end.y}`;
+    }
+    const rightCandidate = midXBase + offset;
+    if (isMidClear(rightCandidate)) {
+      return `M${start.x},${start.y} L${rightCandidate},${start.y} L${rightCandidate},${end.y} L${end.x},${end.y}`;
+    }
+  }
+
+  // Fallback: use midpoint Z-shape regardless
+  return `M${start.x},${start.y} L${midXBase},${start.y} L${midXBase},${end.y} L${end.x},${end.y}`;
+}
+
+// --- End wire routing helpers ---
+
 function WireElement({
   wire,
   components,
@@ -809,9 +922,8 @@ function WireElement({
     ? getPinWorldPos(toComp, toPin)
     : toComp.position;
 
-  // Route wire with an L-shaped path
-  const midX = (startPos.x + endPos.x) / 2;
-  const path = `M${startPos.x},${startPos.y} L${midX},${startPos.y} L${midX},${endPos.y} L${endPos.x},${endPos.y}`;
+  // Compute obstacle-aware orthogonal wire path
+  const path = computeWirePath(startPos, endPos, fromComp, toComp, components);
 
   return (
     <g onMouseDown={onMouseDown} className="cursor-pointer">
