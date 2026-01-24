@@ -102,7 +102,7 @@ export function DemoPreview() {
                 <div className="p-6">
                   <div className="flex h-24 items-end gap-0.5">
                     {Array.from({ length: 40 }).map((_, i) => {
-                      const height = Math.sin(i * 0.3) * 20 + 50 + Math.random() * 10
+                      const height = Math.sin(i * 0.3) * 20 + 50 + Math.cos(i * 1.7) * 5
                       return (
                         <div
                           key={i}
