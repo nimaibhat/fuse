@@ -38,6 +38,7 @@ interface SchematicState {
 
   // Bulk actions
   clear: () => void;
+  batchUpdatePositions: (updates: Array<{ id: string; position: Position; rotation: number }>) => void;
   applySchematicUpdate: (update: { action: string; data: Record<string, unknown> }) => void;
 
   // Undo/Redo
@@ -150,6 +151,15 @@ export const useSchematicStore = create<SchematicState>((set, get) => ({
       ...pushHistory(state),
     })),
 
+  batchUpdatePositions: (updates) =>
+    set((state) => ({
+      components: state.components.map((c) => {
+        const upd = updates.find((u) => u.id === c.id || u.id === c.label);
+        return upd ? { ...c, position: upd.position, rotation: upd.rotation } : c;
+      }),
+      ...pushHistory(state),
+    })),
+
   applySchematicUpdate: (update) => {
     const { action, data } = update;
     const state = get();
@@ -186,6 +196,9 @@ export const useSchematicStore = create<SchematicState>((set, get) => ({
       state.addWire(wire);
     } else if (action === "remove_wire") {
       state.removeWire(data.id as string);
+    } else if (action === "batch_update_positions") {
+      const updates = (data.updates as Array<{ id: string; position: Position; rotation: number }>) || [];
+      state.batchUpdatePositions(updates);
     } else if (action === "clear") {
       state.clear();
     }
