@@ -15,8 +15,8 @@ from app.models.schemas import Component, SchematicData, Position, Wire
 
 
 # Layout constants
-GRID_SPACING_X = 160  # pixels between columns
-GRID_SPACING_Y = 120  # pixels between rows
+GRID_SPACING_X = 200  # pixels between columns
+GRID_SPACING_Y = 150  # pixels between rows
 ORIGIN_X = 200        # left margin
 ORIGIN_Y = 200        # top margin
 

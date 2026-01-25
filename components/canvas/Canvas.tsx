@@ -789,19 +789,54 @@ function ToolIconButton({
 
 // --- Wire routing helpers ---
 
-const COMP_HALF_W = 30; // half of component body width
-const COMP_HALF_H = 20; // half of component body height
-const ROUTE_PAD = 15;   // padding around components for wire clearance
+const ROUTE_PAD = 20; // padding around components for wire clearance
+
+// Component-specific bounding boxes (half-width, half-height)
+const COMP_BOUNDS: Record<string, { hw: number; hh: number }> = {
+  resistor: { hw: 35, hh: 12 },
+  capacitor: { hw: 35, hh: 15 },
+  inductor: { hw: 35, hh: 12 },
+  potentiometer: { hw: 35, hh: 18 },
+  voltage_source: { hw: 22, hh: 28 },
+  current_source: { hw: 22, hh: 28 },
+  ac_source: { hw: 22, hh: 28 },
+  battery: { hw: 22, hh: 28 },
+  diode: { hw: 35, hh: 14 },
+  led: { hw: 35, hh: 22 },
+  zener: { hw: 35, hh: 14 },
+  schottky: { hw: 35, hh: 14 },
+  npn: { hw: 20, hh: 30 },
+  pnp: { hw: 20, hh: 30 },
+  mosfet_n: { hw: 20, hh: 30 },
+  mosfet_p: { hw: 20, hh: 30 },
+  opamp: { hw: 35, hh: 28 },
+  ground: { hw: 18, hh: 15 },
+  switch: { hw: 35, hh: 8 },
+  push_button: { hw: 35, hh: 12 },
+  atmega328p: { hw: 95, hh: 150 },
+};
+const DEFAULT_BOUNDS = { hw: 30, hh: 22 };
+
+function getCompBounds(comp: Component): { left: number; right: number; top: number; bottom: number } {
+  const bounds = COMP_BOUNDS[comp.type] || DEFAULT_BOUNDS;
+  // Swap width/height if rotated 90 or 270 degrees
+  const isRotated = comp.rotation === 90 || comp.rotation === 270;
+  const hw = isRotated ? bounds.hh : bounds.hw;
+  const hh = isRotated ? bounds.hw : bounds.hh;
+  return {
+    left: comp.position.x - hw - ROUTE_PAD,
+    right: comp.position.x + hw + ROUTE_PAD,
+    top: comp.position.y - hh - ROUTE_PAD,
+    bottom: comp.position.y + hh + ROUTE_PAD,
+  };
+}
 
 function segmentHitsComponent(
   p1: Position,
   p2: Position,
   comp: Component
 ): boolean {
-  const left = comp.position.x - COMP_HALF_W - ROUTE_PAD;
-  const right = comp.position.x + COMP_HALF_W + ROUTE_PAD;
-  const top = comp.position.y - COMP_HALF_H - ROUTE_PAD;
-  const bottom = comp.position.y + COMP_HALF_H + ROUTE_PAD;
+  const { left, right, top, bottom } = getCompBounds(comp);
 
   // Horizontal segment
   if (Math.abs(p1.y - p2.y) < 1) {
@@ -842,10 +877,10 @@ function computeWirePath(
 
   // Obstacles: all components except source and destination
   const obstacles = allComponents.filter(
-    (c) => c.id !== fromComp.id && c.id !== toComp.id
+    (c) => c.id !== fromComp.id && c.id !== toComp.id && c.type !== "text_annotation"
   );
 
-  // Strategy 1: Horizontal-first L-shape (go horizontal to end.x, then vertical)
+  // Strategy 1: Horizontal-first L-shape
   const hFirstMid: Position = { x: end.x, y: start.y };
   const hFirstClear = !obstacles.some(
     (c) =>
@@ -856,7 +891,7 @@ function computeWirePath(
     return `M${start.x},${start.y} L${end.x},${start.y} L${end.x},${end.y}`;
   }
 
-  // Strategy 2: Vertical-first L-shape (go vertical to end.y, then horizontal)
+  // Strategy 2: Vertical-first L-shape
   const vFirstMid: Position = { x: start.x, y: end.y };
   const vFirstClear = !obstacles.some(
     (c) =>
@@ -867,9 +902,9 @@ function computeWirePath(
     return `M${start.x},${start.y} L${start.x},${end.y} L${end.x},${end.y}`;
   }
 
-  // Strategy 3: Z-shape - find a clear vertical channel
+  // Strategy 3: Vertical Z-shape - find a clear vertical channel
   const midXBase = (start.x + end.x) / 2;
-  const isMidClear = (mx: number) =>
+  const isVerticalZClear = (mx: number) =>
     !obstacles.some(
       (c) =>
         segmentHitsComponent(start, { x: mx, y: start.y }, c) ||
@@ -877,23 +912,73 @@ function computeWirePath(
         segmentHitsComponent({ x: mx, y: end.y }, end, c)
     );
 
-  if (isMidClear(midXBase)) {
+  if (isVerticalZClear(midXBase)) {
     return `M${start.x},${start.y} L${midXBase},${start.y} L${midXBase},${end.y} L${end.x},${end.y}`;
   }
 
-  // Search outward from midpoint in 20px (grid) increments
-  for (let offset = 20; offset < 300; offset += 20) {
-    const leftCandidate = midXBase - offset;
-    if (isMidClear(leftCandidate)) {
-      return `M${start.x},${start.y} L${leftCandidate},${start.y} L${leftCandidate},${end.y} L${end.x},${end.y}`;
+  // Strategy 4: Horizontal Z-shape - find a clear horizontal channel
+  const midYBase = (start.y + end.y) / 2;
+  const isHorizontalZClear = (my: number) =>
+    !obstacles.some(
+      (c) =>
+        segmentHitsComponent(start, { x: start.x, y: my }, c) ||
+        segmentHitsComponent({ x: start.x, y: my }, { x: end.x, y: my }, c) ||
+        segmentHitsComponent({ x: end.x, y: my }, end, c)
+    );
+
+  if (isHorizontalZClear(midYBase)) {
+    return `M${start.x},${start.y} L${start.x},${midYBase} L${end.x},${midYBase} L${end.x},${end.y}`;
+  }
+
+  // Strategy 5: Search for clear vertical channel
+  for (let offset = 20; offset < 400; offset += 20) {
+    const leftX = midXBase - offset;
+    if (isVerticalZClear(leftX)) {
+      return `M${start.x},${start.y} L${leftX},${start.y} L${leftX},${end.y} L${end.x},${end.y}`;
     }
-    const rightCandidate = midXBase + offset;
-    if (isMidClear(rightCandidate)) {
-      return `M${start.x},${start.y} L${rightCandidate},${start.y} L${rightCandidate},${end.y} L${end.x},${end.y}`;
+    const rightX = midXBase + offset;
+    if (isVerticalZClear(rightX)) {
+      return `M${start.x},${start.y} L${rightX},${start.y} L${rightX},${end.y} L${end.x},${end.y}`;
     }
   }
 
-  // Fallback: use midpoint Z-shape regardless
+  // Strategy 6: Search for clear horizontal channel
+  for (let offset = 20; offset < 400; offset += 20) {
+    const topY = midYBase - offset;
+    if (isHorizontalZClear(topY)) {
+      return `M${start.x},${start.y} L${start.x},${topY} L${end.x},${topY} L${end.x},${end.y}`;
+    }
+    const bottomY = midYBase + offset;
+    if (isHorizontalZClear(bottomY)) {
+      return `M${start.x},${start.y} L${start.x},${bottomY} L${end.x},${bottomY} L${end.x},${end.y}`;
+    }
+  }
+
+  // Strategy 7: U-shape routing (go around obstacles)
+  const allBounds = obstacles.map(getCompBounds);
+  const maxRight = Math.max(...allBounds.map(b => b.right), start.x, end.x) + 40;
+  const maxBottom = Math.max(...allBounds.map(b => b.bottom), start.y, end.y) + 40;
+  const minLeft = Math.min(...allBounds.map(b => b.left), start.x, end.x) - 40;
+  const minTop = Math.min(...allBounds.map(b => b.top), start.y, end.y) - 40;
+
+  // Try going around right
+  if (isVerticalZClear(maxRight)) {
+    return `M${start.x},${start.y} L${maxRight},${start.y} L${maxRight},${end.y} L${end.x},${end.y}`;
+  }
+  // Try going around left
+  if (isVerticalZClear(minLeft)) {
+    return `M${start.x},${start.y} L${minLeft},${start.y} L${minLeft},${end.y} L${end.x},${end.y}`;
+  }
+  // Try going around bottom
+  if (isHorizontalZClear(maxBottom)) {
+    return `M${start.x},${start.y} L${start.x},${maxBottom} L${end.x},${maxBottom} L${end.x},${end.y}`;
+  }
+  // Try going around top
+  if (isHorizontalZClear(minTop)) {
+    return `M${start.x},${start.y} L${start.x},${minTop} L${end.x},${minTop} L${end.x},${end.y}`;
+  }
+
+  // Fallback: use midpoint Z-shape (vertical)
   return `M${start.x},${start.y} L${midXBase},${start.y} L${midXBase},${end.y} L${end.x},${end.y}`;
 }
 
